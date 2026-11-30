@@ -127,6 +127,15 @@ export class ListadosController {
     }
   }
 
+  async getAlmacenistas(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const almacenistas = await listadosQueryService.getAlmacenistasConLineas();
+      sendSuccess(res, almacenistas, "Almacenistas obtenidos exitosamente");
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getAuditoriaCount(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const usuarioId = req.user!.usuarioId;

@@ -269,6 +269,81 @@ export class ListadosQueryService {
       },
     });
   }
+
+  /**
+   * Obtiene los usuarios activos con rol ALMACENISTA junto con sus líneas de producción asignadas.
+   * Usado por la pantalla de Proyección y el submódulo "Por Almacenistas" para agrupar programas por almacenista.
+   */
+  async getAlmacenistasConLineas() {
+    const almacenistas = await prisma.usuario.findMany({
+      where: {
+        estado: "ACTIVO",
+        rol: { codigo: "ALMACENISTA", estado: "ACTIVO" },
+      },
+      select: {
+        id: true,
+        usuario: true,
+        nombre: true,
+        departamento: {
+          select: { id: true, codigo: true, nombre: true },
+        },
+        lineasAsignadas: {
+          where: {
+            estado: "ACTIVO",
+            lineaProduccion: { estado: "ACTIVO" },
+          },
+          select: {
+            lineaProduccion: {
+              select: {
+                id: true,
+                codigo: true,
+                nombre: true,
+                area: true,
+                orden: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { id: "asc" },
+    });
+
+    const AREA_ORDER: Record<string, number> = { BOTA: 1, ACCESORIOS: 2 };
+
+    const formatted = almacenistas.map((alm) => {
+      const lineas = alm.lineasAsignadas
+        .map((la) => la.lineaProduccion)
+        .sort((a, b) => {
+          const areaA = AREA_ORDER[a.area] ?? 99;
+          const areaB = AREA_ORDER[b.area] ?? 99;
+          if (areaA !== areaB) return areaA - areaB;
+          return (a.orden ?? 0) - (b.orden ?? 0);
+        });
+
+      return {
+        id: alm.id,
+        usuario: alm.usuario,
+        nombre: alm.nombre,
+        departamento: alm.departamento,
+        lineasAsignadas: lineas,
+      };
+    });
+
+    // Ordenar almacenistas por área y orden de su primera línea asignada
+    formatted.sort((a, b) => {
+      const firstA = a.lineasAsignadas[0];
+      const firstB = b.lineasAsignadas[0];
+      const areaA = firstA ? (AREA_ORDER[firstA.area] ?? 99) : 99;
+      const areaB = firstB ? (AREA_ORDER[firstB.area] ?? 99) : 99;
+      if (areaA !== areaB) return areaA - areaB;
+      const ordA = firstA?.orden ?? 999;
+      const ordB = firstB?.orden ?? 999;
+      if (ordA !== ordB) return ordA - ordB;
+      return a.nombre.localeCompare(b.nombre, "es");
+    });
+
+    return formatted;
+  }
 }
 
 export const listadosQueryService = new ListadosQueryService();

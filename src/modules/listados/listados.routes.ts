@@ -41,6 +41,12 @@ router.get(
 );
 
 router.get(
+  "/almacenistas",
+  requirePermission(PERMISOS.LISTADO_VER),
+  (req, res, next) => listadosController.getAlmacenistas(req, res, next),
+);
+
+router.get(
   "/auditoria/count",
   (req, res, next) => listadosController.getAuditoriaCount(req, res, next),
 );

@@ -129,10 +129,12 @@ async function run(): Promise<void> {
   }
 
   const deptoDefault = await prisma.departamento.findFirst({
-    where: { codigo: 'MATERIA_PRIMA' },
+    where: { codigo: 'PIELES' },
+  }) || await prisma.departamento.findFirst({
+    where: { estado: 'ACTIVO' },
   });
   if (!deptoDefault) {
-    throw new Error('No se encontró el departamento MATERIA_PRIMA en la base de datos.');
+    throw new Error('No se encontró un departamento activo (PIELES) en la base de datos.');
   }
 
   const superAdmin = await prisma.usuario.findFirst({

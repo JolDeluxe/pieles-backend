@@ -37,15 +37,15 @@ async function main() {
   await prisma.usuario.deleteMany();
   console.log("   -> Tablas operativas y usuarios limpiados correctamente.");
 
-  // 1. Departamentos iniciales
+  // 1. Departamentos iniciales (En Almacén de Pieles, PIELES es el único departamento operativo activo)
   console.log("1. Sincronizando departamentos base...");
-  const deptoMateriaPrima = await prisma.departamento.upsert({
+  await prisma.departamento.upsert({
     where: { codigo: "MATERIA_PRIMA" },
-    update: { nombre: "Materia Prima", estado: "ACTIVO" },
+    update: { nombre: "Materia Prima", estado: "INACTIVO" },
     create: {
       codigo: "MATERIA_PRIMA",
       nombre: "Materia Prima",
-      estado: "ACTIVO",
+      estado: "INACTIVO",
     },
   });
 
@@ -69,44 +69,49 @@ async function main() {
     },
   });
 
-  // 2. Líneas de Producción institucionales
+  // 2. Líneas de Producción institucionales (Almacén de Pieles)
   console.log("2. Sincronizando líneas de producción institucionales...");
-  const lineasMateriaPrimaBase: Array<{ codigo: string; nombre: string; area: "BOTA" | "ACCESORIOS"; orden: number }> = [
+  const lineasPielesBase: Array<{ codigo: string; nombre: string; area: "BOTA" | "ACCESORIOS"; orden: number; diasTolerancia: number }> = [
     // BOTA:
-    { codigo: "BOTA", nombre: "BOTA", area: "BOTA", orden: 1 },
-    { codigo: "COMPL_BOTA", nombre: "COMPL. BOTA", area: "BOTA", orden: 2 },
-    { codigo: "BOTA_LAG", nombre: "BOTA LAG", area: "BOTA", orden: 3 },
-    { codigo: "BOTA_FAC", nombre: "BOTA FAC", area: "BOTA", orden: 4 },
-    { codigo: "CAJA_ESPECIAL", nombre: "CAJA ESPECIAL", area: "BOTA", orden: 5 },
+    { codigo: "BOTA", nombre: "BOTA", area: "BOTA", orden: 1, diasTolerancia: 3 },
+    { codigo: "ALTA_CALIDAD", nombre: "ALTA CALIDAD", area: "BOTA", orden: 2, diasTolerancia: 7 },
+    { codigo: "LAGARTO", nombre: "LAGARTO", area: "BOTA", orden: 3, diasTolerancia: 7 },
+    { codigo: "BETA_7", nombre: "BETA 7", area: "BOTA", orden: 4, diasTolerancia: 7 },
 
     // ACCESORIOS:
-    { codigo: "CINTOS", nombre: "CINTOS", area: "ACCESORIOS", orden: 1 },
-    { codigo: "CINTOS_MAQ", nombre: "CINTOS MAQ", area: "ACCESORIOS", orden: 2 },
-    { codigo: "BILLETERAS", nombre: "BILLETERAS", area: "ACCESORIOS", orden: 3 },
-    { codigo: "CHAMARRAS", nombre: "CHAMARRAS", area: "ACCESORIOS", orden: 4 },
-    { codigo: "BETA_7", nombre: "BETA 7", area: "ACCESORIOS", orden: 5 },
-    { codigo: "BOLSAS", nombre: "BOLSAS", area: "ACCESORIOS", orden: 6 },
+    { codigo: "CINTOS", nombre: "CINTOS", area: "ACCESORIOS", orden: 1, diasTolerancia: 4 },
+    { codigo: "CINTOS_MAQ", nombre: "CINTOS MAQ", area: "ACCESORIOS", orden: 2, diasTolerancia: 7 },
+    { codigo: "BILLETERAS", nombre: "BILLETERAS", area: "ACCESORIOS", orden: 3, diasTolerancia: 7 },
+    { codigo: "CHAMARRAS", nombre: "CHAMARRAS", area: "ACCESORIOS", orden: 4, diasTolerancia: 7 },
+    { codigo: "BOLSAS", nombre: "BOLSA", area: "ACCESORIOS", orden: 5, diasTolerancia: 7 },
+    { codigo: "CHARMS", nombre: "CHARMS", area: "ACCESORIOS", orden: 6, diasTolerancia: 7 },
+    { codigo: "PEQUENA_MARROQUINERIA", nombre: "PEQUEÑA MARROQUINERIA", area: "ACCESORIOS", orden: 7, diasTolerancia: 7 },
   ];
 
-  for (const lin of lineasMateriaPrimaBase) {
-    await prisma.lineaProduccion.upsert({
+  const lineasRegistradas: Record<string, { id: number; codigo: string; nombre: string }> = {};
+
+  for (const lin of lineasPielesBase) {
+    const lineaDb = await prisma.lineaProduccion.upsert({
       where: { codigo: lin.codigo },
       update: {
         nombre: lin.nombre,
-        departamentoId: deptoMateriaPrima.id,
+        departamentoId: deptoPieles.id,
         area: lin.area,
         orden: lin.orden,
+        diasTolerancia: lin.diasTolerancia,
         estado: "ACTIVO",
       },
       create: {
         codigo: lin.codigo,
         nombre: lin.nombre,
-        departamentoId: deptoMateriaPrima.id,
+        departamentoId: deptoPieles.id,
         area: lin.area,
         orden: lin.orden,
+        diasTolerancia: lin.diasTolerancia,
         estado: "ACTIVO",
       },
     });
+    lineasRegistradas[lin.codigo] = lineaDb;
   }
 
   // 2.1. Catálogos iniciales de Vales (Series y Departamentos Operativos)
@@ -117,7 +122,7 @@ async function main() {
     await prisma.serieVale.upsert({
       where: {
         unique_serie_vale_depto_codigo: {
-          departamentoId: deptoMateriaPrima.id,
+          departamentoId: deptoPieles.id,
           codigo: codigoSerie,
         },
       },
@@ -126,7 +131,7 @@ async function main() {
         estado: "ACTIVO",
       },
       create: {
-        departamentoId: deptoMateriaPrima.id,
+        departamentoId: deptoPieles.id,
         codigo: codigoSerie,
         esSistema: true,
         estado: "ACTIVO",
@@ -205,7 +210,7 @@ async function main() {
     await prisma.departamentoVale.upsert({
       where: {
         unique_depto_vale_depto_codigo: {
-          departamentoId: deptoMateriaPrima.id,
+          departamentoId: deptoPieles.id,
           codigo: codigoNormalizado,
         },
       },
@@ -217,7 +222,7 @@ async function main() {
         estado: "ACTIVO",
       },
       create: {
-        departamentoId: deptoMateriaPrima.id,
+        departamentoId: deptoPieles.id,
         codigo: codigoNormalizado,
         nombre: codigoNormalizado,
         areaFija: deptoVale.areaFija,
@@ -432,7 +437,7 @@ async function main() {
         passwordHash: adminPasswordHash,
         passwordEncrypted: adminPasswordEncrypted,
         rolId: rolVisualizador.id,
-        departamentoId: deptoMateriaPrima.id,
+        departamentoId: deptoPieles.id,
         estado: "ACTIVO",
       },
       create: {
@@ -441,11 +446,73 @@ async function main() {
         passwordHash: adminPasswordHash,
         passwordEncrypted: adminPasswordEncrypted,
         rolId: rolVisualizador.id,
-        departamentoId: deptoMateriaPrima.id,
+        departamentoId: deptoPieles.id,
         estado: "ACTIVO",
       },
     });
     console.log(`   -> Usuario Visualizador creado: "visualizador"`);
+  }
+
+  // 5.1. Usuarios Almacenistas Oficiales por Línea de Producción (Clave estándar: 123456789)
+  const rolAlmacenista = rolesRegistrados["ALMACENISTA"];
+  if (rolAlmacenista) {
+    const almacenistaPassword = "123456789";
+    const almacenistaPasswordHash = securityService.hashPassword(almacenistaPassword);
+    const almacenistaPasswordEncrypted = securityService.encryptPassword(almacenistaPassword);
+
+    const almacenistasPorLinea: Array<{ usuario: string; nombre: string; codigoLinea: string }> = [
+      { usuario: "alm_bota", nombre: "Almacenista Bota", codigoLinea: "BOTA" },
+      { usuario: "alm_altacalidad", nombre: "Almacenista Alta Calidad", codigoLinea: "ALTA_CALIDAD" },
+      { usuario: "alm_lagarto", nombre: "Almacenista Lagarto", codigoLinea: "LAGARTO" },
+      { usuario: "alm_beta7", nombre: "Almacenista Beta 7", codigoLinea: "BETA_7" },
+      { usuario: "alm_cintos", nombre: "Almacenista Cintos", codigoLinea: "CINTOS" },
+      { usuario: "alm_cintosmaq", nombre: "Almacenista Cintos Maq", codigoLinea: "CINTOS_MAQ" },
+      { usuario: "alm_billeteras", nombre: "Almacenista Billeteras", codigoLinea: "BILLETERAS" },
+      { usuario: "alm_chamarras", nombre: "Almacenista Chamarras", codigoLinea: "CHAMARRAS" },
+      { usuario: "alm_bolsa", nombre: "Almacenista Bolsa", codigoLinea: "BOLSAS" },
+      { usuario: "alm_charms", nombre: "Almacenista Charms", codigoLinea: "CHARMS" },
+      { usuario: "alm_marroquineria", nombre: "Almacenista Pequeña Marroquinería", codigoLinea: "PEQUENA_MARROQUINERIA" },
+    ];
+
+    for (const almDef of almacenistasPorLinea) {
+      const uAlm = await prisma.usuario.upsert({
+        where: { usuario: almDef.usuario },
+        update: {
+          nombre: almDef.nombre,
+          passwordHash: almacenistaPasswordHash,
+          passwordEncrypted: almacenistaPasswordEncrypted,
+          rolId: rolAlmacenista.id,
+          departamentoId: deptoPieles.id,
+          tipoSurtidoAlmacen: "TODOS",
+          estado: "ACTIVO",
+        },
+        create: {
+          usuario: almDef.usuario,
+          nombre: almDef.nombre,
+          passwordHash: almacenistaPasswordHash,
+          passwordEncrypted: almacenistaPasswordEncrypted,
+          rolId: rolAlmacenista.id,
+          departamentoId: deptoPieles.id,
+          tipoSurtidoAlmacen: "TODOS",
+          estado: "ACTIVO",
+        },
+      });
+
+      const lineaTarget = lineasRegistradas[almDef.codigoLinea];
+      if (lineaTarget) {
+        await prisma.usuarioLineaProduccion.deleteMany({
+          where: { usuarioId: uAlm.id },
+        });
+        await prisma.usuarioLineaProduccion.create({
+          data: {
+            usuarioId: uAlm.id,
+            lineaProduccionId: lineaTarget.id,
+            estado: "ACTIVO",
+          },
+        });
+      }
+    }
+    console.log(`   -> ${almacenistasPorLinea.length} usuarios Almacenistas por línea sincronizados (Clave: 123456789)`);
   }
 
   // 6. Registro de auditoría
