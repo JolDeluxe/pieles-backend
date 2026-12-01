@@ -214,15 +214,15 @@ export class ListadosLifecycleService {
       const estadosGlobales = nuevosFrentes.map(f => f.estado);
       
       let nuevoEstadoGlobal: EstadoListado;
-      
+
       if (estadosGlobales.every(e => e === "DESCONTADO")) {
         nuevoEstadoGlobal = "DESCONTADO";
-      } else if (estadosGlobales.every(e => e === "ENTREGADO")) {
+      } else if (estadosGlobales.every(e => e === "ENTREGADO" || e === "DESCONTADO")) {
         nuevoEstadoGlobal = "ENTREGADO_A_PRODUCCION";
-      } else if (estadosGlobales.every(e => e === "PENDIENTE")) {
-        nuevoEstadoGlobal = "PENDIENTE";
+      } else if (estadosGlobales.some(e => e === "SEPARADO" || e === "ENTREGADO")) {
+        nuevoEstadoGlobal = "SEPARADO";
       } else {
-        nuevoEstadoGlobal = "EN_PROCESO";
+        nuevoEstadoGlobal = "PENDIENTE";
       }
 
       if (nuevoEstadoGlobal !== listado.estado) {
