@@ -8,10 +8,10 @@ import { syncHistorico } from "../scripts/sync-historico";
  *
  * Configuración:
  * 1. Limpieza de datos (purgado seguro) si se requiere reiniciar la BD o ejecutar múltiples veces.
- * 2. Departamentos base: MATERIA_PRIMA y PIELES (SISTEMAS para administración global).
+ * 2. Departamento base: PIELES (único departamento operativo).
  * 3. Líneas de Producción oficiales (definidas en catálogo base).
  * 4. Matriz completa de permisos y roles del sistema.
- * 5. Único Usuario Inicial: SUPER_ADMIN ("admin" / "Deadmau6" configurable vía .env).
+ * 5. Usuarios Iniciales: SUPER_ADMIN ("admin" configurable vía .env) y VISUALIZADOR ("visualizador").
  * 6. Sincronización automática del histórico de listados (backend/scripts/sync-historico.ts).
  */
 async function main() {
@@ -37,34 +37,14 @@ async function main() {
   await prisma.usuario.deleteMany();
   console.log("   -> Tablas operativas y usuarios limpiados correctamente.");
 
-  // 1. Departamentos iniciales (En Almacén de Pieles, PIELES es el único departamento operativo activo)
-  console.log("1. Sincronizando departamentos base...");
-  await prisma.departamento.upsert({
-    where: { codigo: "MATERIA_PRIMA" },
-    update: { nombre: "Materia Prima", estado: "INACTIVO" },
-    create: {
-      codigo: "MATERIA_PRIMA",
-      nombre: "Materia Prima",
-      estado: "INACTIVO",
-    },
-  });
-
+  // 1. Departamento inicial (PIELES es el único departamento del sistema)
+  console.log("1. Sincronizando departamento base...");
   const deptoPieles = await prisma.departamento.upsert({
     where: { codigo: "PIELES" },
     update: { nombre: "Pieles", estado: "ACTIVO" },
     create: {
       codigo: "PIELES",
       nombre: "Pieles",
-      estado: "ACTIVO",
-    },
-  });
-
-  const deptoSistemas = await prisma.departamento.upsert({
-    where: { codigo: "SISTEMAS" },
-    update: { nombre: "Sistemas y Administración", estado: "ACTIVO" },
-    create: {
-      codigo: "SISTEMAS",
-      nombre: "Sistemas y Administración",
       estado: "ACTIVO",
     },
   });
@@ -88,10 +68,8 @@ async function main() {
     { codigo: "PEQUENA_MARROQUINERIA", nombre: "PEQUEÑA MARROQUINERIA", area: "ACCESORIOS", orden: 7, diasTolerancia: 7 },
   ];
 
-  const lineasRegistradas: Record<string, { id: number; codigo: string; nombre: string }> = {};
-
   for (const lin of lineasPielesBase) {
-    const lineaDb = await prisma.lineaProduccion.upsert({
+    await prisma.lineaProduccion.upsert({
       where: { codigo: lin.codigo },
       update: {
         nombre: lin.nombre,
@@ -111,128 +89,7 @@ async function main() {
         estado: "ACTIVO",
       },
     });
-    lineasRegistradas[lin.codigo] = lineaDb;
   }
-
-  // 2.1. Catálogos iniciales de Vales (Series y Departamentos Operativos)
-  console.log("2.1. Sincronizando catálogos base de Vales (Series y Departamentos Operativos)...");
-  const seriesValeBase = ["KAACM", "KABTM", "VAARC", "VAARM", "VABTM", "VACCM"];
-
-  for (const codigoSerie of seriesValeBase) {
-    await prisma.serieVale.upsert({
-      where: {
-        unique_serie_vale_depto_codigo: {
-          departamentoId: deptoPieles.id,
-          codigo: codigoSerie,
-        },
-      },
-      update: {
-        esSistema: true,
-        estado: "ACTIVO",
-      },
-      create: {
-        departamentoId: deptoPieles.id,
-        codigo: codigoSerie,
-        esSistema: true,
-        estado: "ACTIVO",
-      },
-    });
-  }
-
-  const departamentosValeBase: Array<{
-    codigo: string;
-    areaFija: "BOTA" | "ACCESORIOS" | "OTRO" | null;
-    requiereSeleccionArea: boolean;
-  }> = [
-    // Área BOTA
-    { codigo: "BOT ACABADO", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT ADORNO", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT AVIO SUELA", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT AVIO TACON", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT BORDADO", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT CORTE", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT KIT COMPLET", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT LASER", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT MONTADO", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PPTE BANDA2", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PPTE CELULA", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PPTE PRELIM", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PPTE VAQUER", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PRE MONTADO", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PREL KAPPA", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PRELIMINAR", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PREMONTADOT", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PRODUCCION", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PROGRAMA", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "BOT PT PR KAPPA", areaFija: "BOTA", requiereSeleccionArea: false },
-    { codigo: "DESARROLLO BOTA", areaFija: "BOTA", requiereSeleccionArea: false },
-
-    // Área ACCESORIOS
-    { codigo: "ACC DESARROLLO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL ADORNO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL COMPONENTES", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL CORTE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL EXOTICO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL PESPUNTE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL PREARMADO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL PROGRAMA", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BIL TEJIDOS", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BOL ADORNO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BOL CORTE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BOL PESPUNTE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BOL PREARMADO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "BOL PROGRAMA", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CHA CORTE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CHA PESPUNTE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CHA PROGRAMA", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CIN ADORNO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CIN CORTE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CIN ENSAMBLE", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CIN PESP-PINTAD", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CIN PREARMADO", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-    { codigo: "CIN PROGRAMA", areaFija: "ACCESORIOS", requiereSeleccionArea: false },
-
-    // Área OTRO
-    { codigo: "ALMACEN DE PIEL", areaFija: "OTRO", requiereSeleccionArea: false },
-    { codigo: "CALIDAD MBC", areaFija: "OTRO", requiereSeleccionArea: false },
-    { codigo: "MANTENIMIENTO", areaFija: "OTRO", requiereSeleccionArea: false },
-    { codigo: "PT", areaFija: "OTRO", requiereSeleccionArea: false },
-
-    // Excepción B7 (requiere selección explícita de área BOTA | ACCESORIOS | OTRO en cada vale)
-    { codigo: "B7 ADORNO", areaFija: null, requiereSeleccionArea: true },
-    { codigo: "B7 CORTE", areaFija: null, requiereSeleccionArea: true },
-    { codigo: "B7 MULTIFUNCION", areaFija: null, requiereSeleccionArea: true },
-    { codigo: "B7 PROGRAMA", areaFija: null, requiereSeleccionArea: true },
-  ];
-
-  for (const deptoVale of departamentosValeBase) {
-    const codigoNormalizado = deptoVale.codigo.trim().replace(/\s+/g, " ").toUpperCase();
-    await prisma.departamentoVale.upsert({
-      where: {
-        unique_depto_vale_depto_codigo: {
-          departamentoId: deptoPieles.id,
-          codigo: codigoNormalizado,
-        },
-      },
-      update: {
-        nombre: codigoNormalizado,
-        areaFija: deptoVale.areaFija,
-        requiereSeleccionArea: deptoVale.requiereSeleccionArea,
-        esSistema: true,
-        estado: "ACTIVO",
-      },
-      create: {
-        departamentoId: deptoPieles.id,
-        codigo: codigoNormalizado,
-        nombre: codigoNormalizado,
-        areaFija: deptoVale.areaFija,
-        requiereSeleccionArea: deptoVale.requiereSeleccionArea,
-        esSistema: true,
-        estado: "ACTIVO",
-      },
-    });
-  }
-  console.log(`   ${seriesValeBase.length} series y ${departamentosValeBase.length} departamentos operativos de vales sincronizados.`);
 
   // 3. Sincronizar Catálogo de Permisos
   console.log("3. Sincronizando catálogo de capacidades (permisos)...");
@@ -404,7 +261,7 @@ async function main() {
       passwordHash: adminPasswordHash,
       passwordEncrypted: adminPasswordEncrypted,
       rolId: rolSuperAdmin.id,
-      departamentoId: deptoSistemas.id,
+      departamentoId: deptoPieles.id,
       estado: "ACTIVO",
     },
     create: {
@@ -413,7 +270,7 @@ async function main() {
       passwordHash: adminPasswordHash,
       passwordEncrypted: adminPasswordEncrypted,
       rolId: rolSuperAdmin.id,
-      departamentoId: deptoSistemas.id,
+      departamentoId: deptoPieles.id,
       estado: "ACTIVO",
     },
   });
@@ -442,68 +299,6 @@ async function main() {
       },
     });
     console.log(`   -> Usuario Visualizador creado: "visualizador"`);
-  }
-
-  // 5.1. Usuarios Almacenistas Oficiales por Línea de Producción (Clave estándar: 123456789)
-  const rolAlmacenista = rolesRegistrados["ALMACENISTA"];
-  if (rolAlmacenista) {
-    const almacenistaPassword = "123456789";
-    const almacenistaPasswordHash = securityService.hashPassword(almacenistaPassword);
-    const almacenistaPasswordEncrypted = securityService.encryptPassword(almacenistaPassword);
-
-    const almacenistasPorLinea: Array<{ usuario: string; nombre: string; codigoLinea: string }> = [
-      { usuario: "alm_bota", nombre: "Almacenista Bota", codigoLinea: "BOTA" },
-      { usuario: "alm_altacalidad", nombre: "Almacenista Alta Calidad", codigoLinea: "ALTA_CALIDAD" },
-      { usuario: "alm_lagarto", nombre: "Almacenista Lagarto", codigoLinea: "LAGARTO" },
-      { usuario: "alm_beta7", nombre: "Almacenista Beta 7", codigoLinea: "BETA_7" },
-      { usuario: "alm_cintos", nombre: "Almacenista Cintos", codigoLinea: "CINTOS" },
-      { usuario: "alm_cintosmaq", nombre: "Almacenista Cintos Maq", codigoLinea: "CINTOS_MAQ" },
-      { usuario: "alm_billeteras", nombre: "Almacenista Billeteras", codigoLinea: "BILLETERAS" },
-      { usuario: "alm_chamarras", nombre: "Almacenista Chamarras", codigoLinea: "CHAMARRAS" },
-      { usuario: "alm_bolsa", nombre: "Almacenista Bolsa", codigoLinea: "BOLSAS" },
-      { usuario: "alm_charms", nombre: "Almacenista Charms", codigoLinea: "CHARMS" },
-      { usuario: "alm_marroquineria", nombre: "Almacenista Pequeña Marroquinería", codigoLinea: "PEQUENA_MARROQUINERIA" },
-    ];
-
-    for (const almDef of almacenistasPorLinea) {
-      const uAlm = await prisma.usuario.upsert({
-        where: { usuario: almDef.usuario },
-        update: {
-          nombre: almDef.nombre,
-          passwordHash: almacenistaPasswordHash,
-          passwordEncrypted: almacenistaPasswordEncrypted,
-          rolId: rolAlmacenista.id,
-          departamentoId: deptoPieles.id,
-          tipoSurtidoAlmacen: "TODOS",
-          estado: "ACTIVO",
-        },
-        create: {
-          usuario: almDef.usuario,
-          nombre: almDef.nombre,
-          passwordHash: almacenistaPasswordHash,
-          passwordEncrypted: almacenistaPasswordEncrypted,
-          rolId: rolAlmacenista.id,
-          departamentoId: deptoPieles.id,
-          tipoSurtidoAlmacen: "TODOS",
-          estado: "ACTIVO",
-        },
-      });
-
-      const lineaTarget = lineasRegistradas[almDef.codigoLinea];
-      if (lineaTarget) {
-        await prisma.usuarioLineaProduccion.deleteMany({
-          where: { usuarioId: uAlm.id },
-        });
-        await prisma.usuarioLineaProduccion.create({
-          data: {
-            usuarioId: uAlm.id,
-            lineaProduccionId: lineaTarget.id,
-            estado: "ACTIVO",
-          },
-        });
-      }
-    }
-    console.log(`   -> ${almacenistasPorLinea.length} usuarios Almacenistas por línea sincronizados (Clave: 123456789)`);
   }
 
   // 6. Registro de auditoría
