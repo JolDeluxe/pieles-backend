@@ -9,7 +9,7 @@ function parseDateMex(str?: string | null): Date | null {
   if (!str) return null;
   const clean = str.replace(/\s+/g, "").trim();
   const parts = clean.split("/");
-  if (parts.length === 3) {
+  if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
     const day = parseInt(parts[0], 10);
     const month = parseInt(parts[1], 10);
     const year = parseInt(parts[2], 10);
@@ -41,39 +41,45 @@ async function seedHistorico() {
     throw new Error(`No se encontró el archivo: ${c1Path}`);
   }
 
-  // 1. Cargar usuario admin base y departamento
-  const adminUser = await prisma.usuario.findFirst({
-    where: { usuario: "admin" },
-  });
+  // 1. Cargar usuario admin base y departamento PIELES
+  const adminUser =
+    (await prisma.usuario.findFirst({ where: { usuario: "admin" } })) ??
+    (await prisma.usuario.findFirst({ where: { rol: { codigo: "SUPER_ADMIN" } } }));
   if (!adminUser) throw new Error("Usuario admin no encontrado en la base de datos.");
 
-  const depto = await prisma.departamento.findFirst({
-    where: { nombre: { contains: "Materia Prima" } },
+  const deptoPieles = await prisma.departamento.findUnique({
+    where: { codigo: "PIELES" },
   });
-  const departamentoId = depto?.id ?? 1;
+  if (!deptoPieles) throw new Error("Departamento PIELES no encontrado en la base de datos.");
+  const departamentoId = deptoPieles.id;
 
-  // 2. Mapear líneas de producción existentes en BD por nombre en mayúsculas
+  // 2. Mapear líneas de producción existentes en BD por nombre y código en mayúsculas
   const lineasBD = await prisma.lineaProduccion.findMany({
     where: { departamentoId },
   });
+  if (lineasBD.length === 0) throw new Error("No hay líneas de producción registradas para PIELES.");
 
   const lineaMap = new Map<string, number>();
   lineasBD.forEach((l) => {
     lineaMap.set(l.nombre.trim().toUpperCase(), l.id);
+    lineaMap.set(l.codigo.trim().toUpperCase(), l.id);
   });
 
   // Alias para coincidir nombres del sistema anterior con las líneas de BD:
-  // 'BOTAS' -> 'BOTA'
+  // 'BOTAS' -> 'BOTA', 'BOLSAS' -> 'BOLSA'
   const getLineaId = (nombre: string): number => {
     const clean = nombre.trim().toUpperCase();
     if (clean === "BOTAS" && lineaMap.has("BOTA")) {
       return lineaMap.get("BOTA")!;
     }
+    if (clean === "BOLSAS" && lineaMap.has("BOLSAS")) {
+      return lineaMap.get("BOLSAS")!;
+    }
     if (lineaMap.has(clean)) {
       return lineaMap.get(clean)!;
     }
     // Fallback BOTA
-    return lineaMap.get("BOTA") ?? lineasBD[0].id;
+    return lineaMap.get("BOTA") ?? lineasBD[0]!.id;
   };
 
   // 3. Cargar fechas de acciones: C2 (Afectado), C3 (Regreso), C4 (Descontado)
@@ -83,7 +89,7 @@ async function seedHistorico() {
     const content = fs.readFileSync(filePath, "latin1");
     const lines = content.split("\n");
     for (let i = 1; i < lines.length; i++) {
-      const line = lines[i].trim();
+      const line = lines[i]?.trim();
       if (!line) continue;
       const parts = line.split("\t").map((p) => p.trim());
       if (parts.length >= 2 && parts[0]) {
@@ -107,16 +113,20 @@ async function seedHistorico() {
   const programas: ProgramaRaw[] = [];
 
   for (let i = 1; i < c1Lines.length; i++) {
-    const line = c1Lines[i].trim();
+    const line = c1Lines[i]?.trim();
     if (!line) continue;
     const parts = line.split("\t").map((p) => p.trim());
-    if (parts.length >= 5) {
+    const idKey = parts[1];
+    const lineaStr = parts[2];
+    const listaStr = parts[3];
+    const fechaReqStr = parts[4];
+    if (parts.length >= 5 && idKey && lineaStr && listaStr && fechaReqStr) {
       // No, ID, Linea, Lista, Fecha, Orden
       programas.push({
-        idKey: parts[1],
-        lineaStr: parts[2],
-        listaStr: parts[3],
-        fechaReqStr: parts[4],
+        idKey,
+        lineaStr,
+        listaStr,
+        fechaReqStr,
         ordenStr: parts[5] || "99",
       });
     }
@@ -167,9 +177,10 @@ async function seedHistorico() {
         },
       });
 
-      if (existing.frentes.length > 0) {
+      const primerFrente = existing.frentes[0];
+      if (primerFrente) {
         await prisma.listadoSurtidoFrente.update({
-          where: { id: existing.frentes[0].id },
+          where: { id: primerFrente.id },
           data: {
             estado: estadoFrente,
             separadoPorId: null, // Histórico sin usuario capturado
