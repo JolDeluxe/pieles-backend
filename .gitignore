@@ -9,3 +9,6 @@ coverage/
 *.log
 
 /generated/prisma
+uploads/
+!uploads/.gitkeep
+

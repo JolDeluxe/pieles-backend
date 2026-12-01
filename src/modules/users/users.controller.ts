@@ -55,6 +55,24 @@ export class UsersController {
     const catalogos = await usersService.getCatalogs(req.user?.usuarioId);
     return sendSuccess(res, catalogos, "Catálogos para gestión de usuarios obtenidos exitosamente");
   }
+
+  async uploadAvatar(req: Request, res: Response): Promise<Response> {
+    const id = Number(req.params.id);
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({
+        success: false,
+        message: "No se proporcionó ningún archivo de imagen válido",
+      });
+    }
+    const usuario = await usersService.updateUserAvatar(id, req.file.buffer, req.user?.usuarioId);
+    return sendSuccess(res, usuario, "Foto de usuario actualizada exitosamente");
+  }
+
+  async deleteAvatar(req: Request, res: Response): Promise<Response> {
+    const id = Number(req.params.id);
+    const usuario = await usersService.deleteUserAvatar(id, req.user?.usuarioId);
+    return sendSuccess(res, usuario, "Foto de usuario eliminada exitosamente");
+  }
 }
 
 export const usersController = new UsersController();

@@ -3,6 +3,7 @@ import { usersController } from "./users.controller";
 import { authenticate, requirePermission } from "../../middlewares/auth";
 import { validate } from "../../middlewares/validate";
 import { PERMISOS } from "../../config/permissions";
+import { uploadUserAvatar } from "../../services/upload.service";
 import {
   createUserSchema,
   updateUserSchema,
@@ -85,6 +86,23 @@ router.get(
   requirePermission(PERMISOS.USUARIO_PASSWORD_VER),
   validate({ params: userIdParamSchema }),
   usersController.getRevealedPassword.bind(usersController),
+);
+
+// Subir foto de perfil de usuario
+router.post(
+  "/:id/foto",
+  requirePermission(PERMISOS.USUARIO_EDITAR),
+  validate({ params: userIdParamSchema }),
+  uploadUserAvatar,
+  usersController.uploadAvatar.bind(usersController),
+);
+
+// Eliminar foto de perfil de usuario
+router.delete(
+  "/:id/foto",
+  requirePermission(PERMISOS.USUARIO_EDITAR),
+  validate({ params: userIdParamSchema }),
+  usersController.deleteAvatar.bind(usersController),
 );
 
 export const usersRouter = router;

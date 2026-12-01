@@ -286,11 +286,15 @@ export class ScopeService {
       }
 
       if (estadoOrigen === "SEPARADO") {
-        const autorizadoAlm =
-          esAdminDepartamental || frentesAlm.includes("TODOS") || frentesAlm.includes(tipoFrente);
-        if (!autorizadoAlm) {
+        const autorizado =
+          esAdminDepartamental ||
+          frentesAlm.includes("TODOS") ||
+          frentesAlm.includes(tipoFrente) ||
+          frentesAud.includes("TODOS") ||
+          frentesAud.includes(tipoFrente);
+        if (!autorizado) {
           throw new ForbiddenError(
-            `Su alcance de auditoría no le autoriza retroceder un material en preparación de almacén (SEPARADO). Se requiere alcance de surtido de almacén para el frente ${tipoFrente}`,
+            `No cuenta con alcance operativo para retroceder el frente ${tipoFrente} desde SEPARADO`,
           );
         }
         return;

@@ -63,14 +63,13 @@ export class UsersService {
     }
 
     // Prioridad canónica de orden por roles:
-    // 1. SUPER_ADMIN, 2. ADMIN, 3. REGISTRADOR, 4. AUDITOR, 5. ALMACENISTA, 6. VISUALIZADOR
+    // 1. SUPER_ADMIN, 2. ADMIN, 3. AUDITOR, 4. ALMACENISTA, 5. VISUALIZADOR
     const ROLE_PRIORITY: Record<string, number> = {
       SUPER_ADMIN: 1,
       ADMIN: 2,
-      REGISTRADOR: 3,
-      AUDITOR: 4,
-      ALMACENISTA: 5,
-      VISUALIZADOR: 6,
+      AUDITOR: 3,
+      ALMACENISTA: 4,
+      VISUALIZADOR: 5,
     };
 
     const [total, usuarios, usuariosSummary] = await Promise.all([
@@ -135,7 +134,6 @@ export class UsersService {
       ADMIN: 0,
       ALMACENISTA: 0,
       AUDITOR: 0,
-      REGISTRADOR: 0,
       VISUALIZADOR: 0,
     };
 
@@ -147,8 +145,6 @@ export class UsersService {
         statsPorRol.ALMACENISTA = (statsPorRol.ALMACENISTA ?? 0) + 1;
       } else if (cod === "AUDITOR") {
         statsPorRol.AUDITOR = (statsPorRol.AUDITOR ?? 0) + 1;
-      } else if (cod === "REGISTRADOR") {
-        statsPorRol.REGISTRADOR = (statsPorRol.REGISTRADOR ?? 0) + 1;
       } else if (cod === "VISUALIZADOR") {
         statsPorRol.VISUALIZADOR = (statsPorRol.VISUALIZADOR ?? 0) + 1;
       }
@@ -171,8 +167,15 @@ export class UsersService {
 
     const items = paginados.map((u) => {
       const lineasOrdenadas = u.lineasAsignadas
-        .map((l) => l.lineaProduccion)
+        .map((l) => ({
+          ...l.lineaProduccion,
+          tipoAsignacion: l.tipoAsignacion,
+        }))
         .sort((a, b) => {
+          // Primero titulares, luego apoyo
+          if (a.tipoAsignacion !== b.tipoAsignacion) {
+            return a.tipoAsignacion === "TITULAR" ? -1 : 1;
+          }
           const areaA = AREA_ORDER[a.area ?? ''] ?? 99;
           const areaB = AREA_ORDER[b.area ?? ''] ?? 99;
           if (areaA !== areaB) return areaA - areaB;
@@ -187,6 +190,7 @@ export class UsersService {
         departamento: u.departamento,
         tipoSurtidoAlmacen: u.tipoSurtidoAlmacen,
         tipoMaterialAuditor: u.tipoMaterialAuditor,
+        fotoUrl: u.fotoUrl,
         estado: u.estado,
         lineasAsignadas: lineasOrdenadas,
         areasVale: u.autorizacionesValeArea.map((a) => a.area),
@@ -268,6 +272,9 @@ export class UsersService {
 
     const AREA_ORDER: Record<string, number> = { BOTA: 1, ACCESORIOS: 2 };
     usuario.lineasAsignadas.sort((a, b) => {
+      if (a.tipoAsignacion !== b.tipoAsignacion) {
+        return a.tipoAsignacion === "TITULAR" ? -1 : 1;
+      }
       const areaA = AREA_ORDER[a.lineaProduccion.area ?? ''] ?? 99;
       const areaB = AREA_ORDER[b.lineaProduccion.area ?? ''] ?? 99;
       if (areaA !== areaB) return areaA - areaB;
@@ -293,8 +300,12 @@ export class UsersService {
       departamento: usuario.departamento,
       tipoSurtidoAlmacen: usuario.tipoSurtidoAlmacen,
       tipoMaterialAuditor: usuario.tipoMaterialAuditor,
+      fotoUrl: usuario.fotoUrl,
       estado: usuario.estado,
-      lineasAsignadas: usuario.lineasAsignadas.map((l) => l.lineaProduccion),
+      lineasAsignadas: usuario.lineasAsignadas.map((l) => ({
+        ...l.lineaProduccion,
+        tipoAsignacion: l.tipoAsignacion,
+      })),
       areasVale: usuario.autorizacionesValeArea.map((a) => a.area),
       departamentosValeAsignados: usuario.autorizacionesValeDepartamento
         .map((d) => d.departamentoVale)
@@ -438,7 +449,7 @@ export class UsersService {
     // 4. Regla de Negocio: Líneas de Producción, Autorizaciones de Vales y Segmentación Operativa
     // ADMIN, AUDITOR y SUPER_ADMIN NO pertenecen a una línea de producción ni tienen alcance restringido de almacén.
     // Solo ALMACENISTA se encarga de surtir líneas específicas (Listados) y áreas/departamentos (Vales) dentro de su departamento.
-    let lineasParaAsignar: number[] = [];
+    let lineasParaAsignar: { lineaProduccionId: number; tipoAsignacion: "TITULAR" | "APOYO" }[] = [];
     let areasValeParaAsignar: AreaVale[] = [];
     let deptosValeParaAsignar: number[] = [];
     const tipoSurtidoEfectivo = data.tipoSurtidoAlmacen ?? null;
@@ -452,8 +463,19 @@ export class UsersService {
         throw new BadRequestError("El rol ALMACENISTA no debe tener segmentación de AUDITOR");
       }
 
-      if (data.lineaProduccionIds && data.lineaProduccionIds.length > 0) {
-        const uniqueLineas = Array.from(new Set(data.lineaProduccionIds));
+      const configMap = new Map<number, "TITULAR" | "APOYO">();
+      if (data.lineasConfig && data.lineasConfig.length > 0) {
+        for (const item of data.lineasConfig) {
+          configMap.set(item.lineaProduccionId, item.tipoAsignacion);
+        }
+      } else if (data.lineaProduccionIds && data.lineaProduccionIds.length > 0) {
+        for (const lid of data.lineaProduccionIds) {
+          configMap.set(lid, "TITULAR");
+        }
+      }
+
+      const uniqueLineas = Array.from(configMap.keys());
+      if (uniqueLineas.length > 0) {
         const lineas = await prisma.lineaProduccion.findMany({
           where: {
             id: { in: uniqueLineas },
@@ -482,7 +504,10 @@ export class UsersService {
           }
         }
 
-        lineasParaAsignar = uniqueLineas;
+        lineasParaAsignar = uniqueLineas.map((lid) => ({
+          lineaProduccionId: lid,
+          tipoAsignacion: configMap.get(lid) ?? "TITULAR",
+        }));
       }
 
       if (data.areasVale && data.areasVale.length > 0) {
@@ -595,6 +620,7 @@ export class UsersService {
           departamentoId: data.departamentoId,
           tipoSurtidoAlmacen: tipoSurtidoEfectivo,
           tipoMaterialAuditor: tipoMaterialAuditorEfectivo,
+          fotoUrl: data.fotoUrl !== undefined ? data.fotoUrl : null,
           estado: "ACTIVO",
         },
       });
@@ -602,9 +628,10 @@ export class UsersService {
       // Asignar líneas de producción si aplica
       if (lineasParaAsignar.length > 0) {
         await tx.usuarioLineaProduccion.createMany({
-          data: lineasParaAsignar.map((lineaId) => ({
+          data: lineasParaAsignar.map((item) => ({
             usuarioId: nuevoUsuario.id,
-            lineaProduccionId: lineaId,
+            lineaProduccionId: item.lineaProduccionId,
+            tipoAsignacion: item.tipoAsignacion,
             estado: "ACTIVO",
           })),
         });
@@ -751,7 +778,7 @@ export class UsersService {
     }
 
     // Regla de asignación de líneas, autorizaciones de vales y segmentación operativa:
-    let lineasParaAsignar: number[] | null = null;
+    let lineasParaAsignar: { lineaProduccionId: number; tipoAsignacion: "TITULAR" | "APOYO" }[] | null = null;
     let areasValeParaAsignar: AreaVale[] | null = null;
     let deptosValeParaAsignar: number[] | null = null;
     let nuevoTipoSurtido = data.tipoSurtidoAlmacen !== undefined ? data.tipoSurtidoAlmacen : usuarioActual.tipoSurtidoAlmacen;
@@ -765,8 +792,19 @@ export class UsersService {
         // Almacenista no puede tener segmentación de auditor.
         nuevoTipoAuditor = null;
       }
-      if (data.lineaProduccionIds !== undefined) {
-        const uniqueLineas = Array.from(new Set(data.lineaProduccionIds));
+      if (data.lineasConfig !== undefined || data.lineaProduccionIds !== undefined) {
+        const configMap = new Map<number, "TITULAR" | "APOYO">();
+        if (data.lineasConfig !== undefined) {
+          for (const item of data.lineasConfig) {
+            configMap.set(item.lineaProduccionId, item.tipoAsignacion);
+          }
+        } else if (data.lineaProduccionIds !== undefined) {
+          for (const lid of data.lineaProduccionIds) {
+            configMap.set(lid, "TITULAR");
+          }
+        }
+
+        const uniqueLineas = Array.from(configMap.keys());
         if (uniqueLineas.length > 0) {
           const lineas = await prisma.lineaProduccion.findMany({
             where: {
@@ -795,7 +833,10 @@ export class UsersService {
             }
           }
         }
-        lineasParaAsignar = uniqueLineas;
+        lineasParaAsignar = uniqueLineas.map((lid) => ({
+          lineaProduccionId: lid,
+          tipoAsignacion: configMap.get(lid) ?? "TITULAR",
+        }));
       }
 
       if (data.areasVale !== undefined) {
@@ -905,6 +946,7 @@ export class UsersService {
       (data.rolId !== undefined && data.rolId !== usuarioActual.rolId) ||
       data.excepciones !== undefined ||
       data.lineaProduccionIds !== undefined ||
+      data.lineasConfig !== undefined ||
       data.areasVale !== undefined ||
       data.departamentosValeIds !== undefined;
 
@@ -921,6 +963,7 @@ export class UsersService {
           ...(data.departamentoId && { departamentoId: data.departamentoId }),
           tipoSurtidoAlmacen: nuevoTipoSurtido,
           tipoMaterialAuditor: nuevoTipoAuditor,
+          ...(data.fotoUrl !== undefined && { fotoUrl: data.fotoUrl }),
           ...(data.estado && { estado: data.estado }),
           ...(huboCambioPermisos && { versionPermisos: { increment: 1 } }),
         },
@@ -934,9 +977,10 @@ export class UsersService {
 
         if (lineasParaAsignar.length > 0) {
           await tx.usuarioLineaProduccion.createMany({
-            data: lineasParaAsignar.map((lineaId) => ({
+            data: lineasParaAsignar.map((item) => ({
               usuarioId: id,
-              lineaProduccionId: lineaId,
+              lineaProduccionId: item.lineaProduccionId,
+              tipoAsignacion: item.tipoAsignacion,
               estado: "ACTIVO",
             })),
           });
@@ -1345,10 +1389,9 @@ export class UsersService {
     const ROLE_PRIORITY: Record<string, number> = {
       SUPER_ADMIN: 1,
       ADMIN: 2,
-      REGISTRADOR: 3,
-      AUDITOR: 4,
-      ALMACENISTA: 5,
-      VISUALIZADOR: 6,
+      AUDITOR: 3,
+      ALMACENISTA: 4,
+      VISUALIZADOR: 5,
     };
 
     const rolesFormateados = roles
@@ -1370,6 +1413,70 @@ export class UsersService {
       departamentos,
       permisos,
     };
+  }
+  async updateUserAvatar(userId: number, buffer: Buffer, actorId?: number) {
+    const usuario = await prisma.usuario.findUnique({
+      where: { id: userId },
+      include: { rol: true },
+    });
+
+    if (!usuario) {
+      throw new NotFoundError("Usuario no encontrado");
+    }
+
+    // Verificar permisos del actor si no es global
+    if (actorId) {
+      const actorScope = await scopeService.resolveUserScope(actorId);
+      if (!actorScope.esGlobal && usuario.departamentoId !== actorScope.departamentoId) {
+        throw new ForbiddenError("No tiene autorización para actualizar la foto de un usuario de otro departamento");
+      }
+    }
+
+    // Eliminar avatar anterior en disco si existe
+    const { deleteUserAvatarFile, processAndSaveUserAvatar } = await import("../../services/upload.service");
+    if (usuario.fotoUrl) {
+      await deleteUserAvatarFile(usuario.fotoUrl);
+    }
+
+    // Comprimir y guardar con Sharp
+    const { relativeUrl } = await processAndSaveUserAvatar(userId, buffer);
+
+    // Actualizar en base de datos
+    await prisma.usuario.update({
+      where: { id: userId },
+      data: { fotoUrl: relativeUrl },
+    });
+
+    return this.getUserById(userId);
+  }
+
+  async deleteUserAvatar(userId: number, actorId?: number) {
+    const usuario = await prisma.usuario.findUnique({
+      where: { id: userId },
+      include: { rol: true },
+    });
+
+    if (!usuario) {
+      throw new NotFoundError("Usuario no encontrado");
+    }
+
+    if (actorId) {
+      const actorScope = await scopeService.resolveUserScope(actorId);
+      if (!actorScope.esGlobal && usuario.departamentoId !== actorScope.departamentoId) {
+        throw new ForbiddenError("No tiene autorización para eliminar la foto de un usuario de otro departamento");
+      }
+    }
+
+    if (usuario.fotoUrl) {
+      const { deleteUserAvatarFile } = await import("../../services/upload.service");
+      await deleteUserAvatarFile(usuario.fotoUrl);
+      await prisma.usuario.update({
+        where: { id: userId },
+        data: { fotoUrl: null },
+      });
+    }
+
+    return this.getUserById(userId);
   }
 }
 

@@ -24,6 +24,13 @@ enum TipoAccionPermiso {
   @@map("tipo_accion_permiso")
 }
 
+enum TipoAsignacionLinea {
+  TITULAR
+  APOYO
+
+  @@map("tipo_asignacion_linea")
+}
+
 enum EstadoListado {
   PENDIENTE
   EN_PROCESO
@@ -219,6 +226,7 @@ model Usuario {
   departamentoId      Int                  @map("departamento_id")
   tipoSurtidoAlmacen  String?              @map("tipo_surtido_almacen") @db.VarChar(100)
   tipoMaterialAuditor String?              @map("tipo_material_auditor") @db.VarChar(100)
+  fotoUrl             String?              @map("foto_url") @db.VarChar(255)
   estado              EstadoRegistro       @default(ACTIVO)
   fechaCreacion       DateTime             @default(now()) @map("fecha_creacion")
   fechaActualizacion  DateTime             @updatedAt @map("fecha_actualizacion")
@@ -277,17 +285,19 @@ model ExcepcionPermisoUsuario {
 }
 
 model UsuarioLineaProduccion {
-  usuarioId          Int            @map("usuario_id")
-  lineaProduccionId  Int            @map("linea_produccion_id")
-  estado             EstadoRegistro @default(ACTIVO)
-  fechaCreacion      DateTime       @default(now()) @map("fecha_creacion")
-  fechaActualizacion DateTime       @updatedAt @map("fecha_actualizacion")
+  usuarioId          Int                 @map("usuario_id")
+  lineaProduccionId  Int                 @map("linea_produccion_id")
+  tipoAsignacion     TipoAsignacionLinea @default(TITULAR) @map("tipo_asignacion")
+  estado             EstadoRegistro      @default(ACTIVO)
+  fechaCreacion      DateTime            @default(now()) @map("fecha_creacion")
+  fechaActualizacion DateTime            @updatedAt @map("fecha_actualizacion")
 
   usuario         Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   lineaProduccion LineaProduccion @relation(fields: [lineaProduccionId], references: [id], onDelete: Restrict)
 
   @@id([usuarioId, lineaProduccionId])
   @@index([lineaProduccionId])
+  @@index([tipoAsignacion])
   @@index([estado])
   @@map("usuarios_lineas_produccion")
 }

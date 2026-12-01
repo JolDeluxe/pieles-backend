@@ -91,11 +91,6 @@ export class ListadosQueryService {
         where.frentes = {
           some: { tipoFrente: { in: frentesAud } },
         };
-      } else if (scope.rolCodigo === "REGISTRADOR") {
-        // Regla de Negocio REGISTRADOR:
-        // Ve los listados de su departamento (registrados por él o por cualquier otro registrador de su departamento).
-        // En historial ve todos los estados; en vistas operativas se respeta el filtro de estado correspondiente.
-        where.departamentoId = scope.departamentoId;
       }
     }
 
@@ -152,11 +147,13 @@ export class ListadosQueryService {
   }
 
   /**
-   * Obtiene un listado por ID garantizando que pertenezca al alcance autorizado en la consulta misma.
+   * Obtiene un listado por ID garantizando que pertenezca al departamento del usuario.
+   * Si el usuario tiene líneas asignadas, se le permite visualizar el detalle informativo
+   * (sin bloquearlo por línea), mientras que las operaciones de mutación validan su línea correspondiente.
    */
   async getListadoById(id: number, usuarioId: number) {
     const scope = await scopeService.resolveUserScope(usuarioId);
-    const scopeWhere = scopeService.buildScopeWhere(scope);
+    const scopeWhere = scope.esGlobal ? {} : { departamentoId: scope.departamentoId };
 
     const listado = await prisma.listadoMaterial.findFirst({
       where: {
@@ -284,6 +281,7 @@ export class ListadosQueryService {
         id: true,
         usuario: true,
         nombre: true,
+        fotoUrl: true,
         departamento: {
           select: { id: true, codigo: true, nombre: true },
         },
@@ -293,6 +291,7 @@ export class ListadosQueryService {
             lineaProduccion: { estado: "ACTIVO" },
           },
           select: {
+            tipoAsignacion: true,
             lineaProduccion: {
               select: {
                 id: true,
@@ -312,8 +311,14 @@ export class ListadosQueryService {
 
     const formatted = almacenistas.map((alm) => {
       const lineas = alm.lineasAsignadas
-        .map((la) => la.lineaProduccion)
+        .map((la) => ({
+          ...la.lineaProduccion,
+          tipoAsignacion: la.tipoAsignacion,
+        }))
         .sort((a, b) => {
+          if (a.tipoAsignacion !== b.tipoAsignacion) {
+            return a.tipoAsignacion === "TITULAR" ? -1 : 1;
+          }
           const areaA = AREA_ORDER[a.area] ?? 99;
           const areaB = AREA_ORDER[b.area] ?? 99;
           if (areaA !== areaB) return areaA - areaB;
@@ -324,15 +329,16 @@ export class ListadosQueryService {
         id: alm.id,
         usuario: alm.usuario,
         nombre: alm.nombre,
+        fotoUrl: alm.fotoUrl,
         departamento: alm.departamento,
         lineasAsignadas: lineas,
       };
     });
 
-    // Ordenar almacenistas por área y orden de su primera línea asignada
+    // Ordenar almacenistas por área y orden de su primera línea titular asignada
     formatted.sort((a, b) => {
-      const firstA = a.lineasAsignadas[0];
-      const firstB = b.lineasAsignadas[0];
+      const firstA = a.lineasAsignadas.find((l) => l.tipoAsignacion === "TITULAR") ?? a.lineasAsignadas[0];
+      const firstB = b.lineasAsignadas.find((l) => l.tipoAsignacion === "TITULAR") ?? b.lineasAsignadas[0];
       const areaA = firstA ? (AREA_ORDER[firstA.area] ?? 99) : 99;
       const areaB = firstB ? (AREA_ORDER[firstB.area] ?? 99) : 99;
       if (areaA !== areaB) return areaA - areaB;

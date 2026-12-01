@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
 import helmet from "helmet";
 import cors from "cors";
+import * as path from "path";
 import compression from "compression";
 import pinoHttp from "pino-http";
 import { env } from "./config/env";
@@ -20,7 +21,11 @@ export const createApp = (): Express => {
   }
 
   // 2. Middlewares de seguridad y optimización de transporte
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    }),
+  );
   app.use(
     cors({
       origin: (origin, callback) => {
@@ -45,7 +50,15 @@ export const createApp = (): Express => {
       },
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Requested-With",
+        "Accept",
+        "Cache-Control",
+        "Pragma",
+        "Last-Event-ID",
+      ],
     }),
   );
   app.use(
@@ -106,15 +119,18 @@ export const createApp = (): Express => {
     });
   });
 
-  // 7. Rutas versionadas de la API
+  // 7. Servir archivos estáticos subidos (/uploads)
+  app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
+
+  // 8. Rutas versionadas de la API
   app.use("/api/v1", v1Router);
 
-  // 8. Manejo de rutas inexistentes (404)
+  // 9. Manejo de rutas inexistentes (404)
   app.use((_req, _res, next) => {
     next(new NotFoundError("Ruta no encontrada"));
   });
 
-  // 9. Manejador global centralizado de errores
+  // 10. Manejador global centralizado de errores
   app.use(errorHandler);
 
   return app;

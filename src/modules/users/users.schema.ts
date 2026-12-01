@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+export const lineaAsignacionSchema = z.object({
+  lineaProduccionId: z.coerce.number().int().positive(),
+  tipoAsignacion: z.enum(["TITULAR", "APOYO"]).default("TITULAR"),
+});
+
 export const createUserSchema = z.object({
   usuario: z
     .string()
@@ -19,7 +24,9 @@ export const createUserSchema = z.object({
   departamentoId: z.coerce.number().int().positive("Debe seleccionar un departamento válido"),
   tipoSurtidoAlmacen: z.string().max(100).nullable().optional(),
   tipoMaterialAuditor: z.string().max(100).nullable().optional(),
+  fotoUrl: z.string().max(255).nullable().optional(),
   lineaProduccionIds: z.array(z.coerce.number().int().positive()).optional(),
+  lineasConfig: z.array(lineaAsignacionSchema).optional(),
   areasVale: z.array(z.enum(["BOTA", "ACCESORIOS", "OTRO"])).optional(),
   departamentosValeIds: z.array(z.coerce.number().int().positive()).optional(),
   excepciones: z
@@ -55,9 +62,11 @@ export const updateUserSchema = z.object({
   departamentoId: z.coerce.number().int().positive().optional(),
   tipoSurtidoAlmacen: z.string().max(100).nullable().optional(),
   tipoMaterialAuditor: z.string().max(100).nullable().optional(),
+  fotoUrl: z.string().max(255).nullable().optional(),
   estado: z.enum(["ACTIVO", "INACTIVO"]).optional(),
   lineaProduccionIds: z.array(z.coerce.number().int().positive()).optional(),
   lineasAsignadas: z.array(z.coerce.number().int().positive()).optional(),
+  lineasConfig: z.array(lineaAsignacionSchema).optional(),
   areasVale: z.array(z.enum(["BOTA", "ACCESORIOS", "OTRO"])).optional(),
   departamentosValeIds: z.array(z.coerce.number().int().positive()).optional(),
   excepciones: z

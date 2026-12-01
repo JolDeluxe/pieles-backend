@@ -27,9 +27,9 @@ export class RolesService {
     const ROLE_PRIORITY: Record<string, number> = {
       SUPER_ADMIN: 1,
       ADMIN: 2,
-      REGISTRADOR: 3,
-      AUDITOR: 4,
-      ALMACENISTA: 5,
+      AUDITOR: 3,
+      ALMACENISTA: 4,
+      VISUALIZADOR: 5,
     };
 
     return roles

@@ -120,8 +120,10 @@ export class ListadosLifecycleService {
       }
 
       // Validar alcance operativo del usuario (Deny-by-default estricto)
+      // - SEPARADO (Entrega Afectada) y DESCONTADO (Descontado en Sistema) son operaciones de AUDITORÍA / ADMIN.
+      // - ENTREGADO (Regreso de Material) es operación de ALMACÉN / ADMIN.
       let operacion: "ALMACEN" | "AUDITORIA" | "RETROCESO";
-      if (estadoDestino === "DESCONTADO") {
+      if (estadoDestino === "DESCONTADO" || (frente.estado === "PENDIENTE" && estadoDestino === "SEPARADO")) {
         operacion = "AUDITORIA";
       } else if (estadoDestino === "PENDIENTE" || (frente.estado === "ENTREGADO" && estadoDestino === "SEPARADO")) {
         operacion = "RETROCESO";
@@ -348,20 +350,6 @@ export class ListadosLifecycleService {
 
       if (!listado) {
         throw new NotFoundError(`Listado con ID ${id} no encontrado o fuera de su alcance`);
-      }
-
-      // Regla de Negocio REGISTRADOR:
-      // Solo puede cancelar listados registrados por él y que no tengan ningún avance (frentes en PENDIENTE)
-      if (scope.rolCodigo === "REGISTRADOR") {
-        if (listado.creadoPorUsuarioId !== usuarioId) {
-          throw new ForbiddenError("Operación denegada: Un registrador solo puede cancelar listados creados por él");
-        }
-        const tieneAvance = listado.frentes.some(
-          (f) => f.estado === "SEPARADO" || f.estado === "ENTREGADO" || f.estado === "DESCONTADO",
-        );
-        if (listado.estado !== "PENDIENTE" || tieneAvance) {
-          throw new BadRequestError("El listado ya cuenta con interacción o avance de Almacén y no puede ser cancelado por el registrador");
-        }
       }
 
       if (listado.estado === "DESCONTADO" || listado.estado === "CANCELADO") {
