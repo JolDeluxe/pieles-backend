@@ -230,12 +230,19 @@ export class ListadosQueryService {
   }
 
   /**
-   * Conteo exacto de listados con al menos un frente en ENTREGADO elegible para auditoría
-   * según las asignaciones y permisos del usuario autenticado.
+   * Conteo exacto de listados elegibles para auditoría:
+   * - porAfectar: con al menos un frente en PENDIENTE (requiere permiso listado:separar)
+   * - porDescontar: con al menos un frente en ENTREGADO (requiere permiso listado:descontar)
    */
-  async getAuditoriaCount(usuarioId: number, permisosUsuario: string[]): Promise<number> {
-    if (!permisosUsuario || !permisosUsuario.includes(PERMISOS.LISTADO_DESCONTAR)) {
-      return 0;
+  async getAuditoriaCount(
+    usuarioId: number,
+    permisosUsuario: string[],
+  ): Promise<{ porAfectar: number; porDescontar: number; count: number }> {
+    const canSeparar = Boolean(permisosUsuario?.includes(PERMISOS.LISTADO_SEPARAR));
+    const canDescontar = Boolean(permisosUsuario?.includes(PERMISOS.LISTADO_DESCONTAR));
+
+    if (!canSeparar && !canDescontar) {
+      return { porAfectar: 0, porDescontar: 0, count: 0 };
     }
 
     const scope = await scopeService.resolveUserScope(usuarioId);
@@ -243,28 +250,54 @@ export class ListadosQueryService {
 
     // Deny-by-default para usuarios sin alcance autorizado de auditoría
     if (!authorizedFrentes) {
-      return 0;
+      return { porAfectar: 0, porDescontar: 0, count: 0 };
     }
 
     const frentesPermitidos: TipoFrenteMaterial[] | null =
       authorizedFrentes === "TODOS" ? null : authorizedFrentes;
 
     const scopeWhere = scopeService.buildScopeWhere(scope);
+    const baseWhere: Prisma.ListadoMaterialWhereInput = {
+      ...scopeWhere,
+      departamento: { estado: "ACTIVO" },
+      lineaProduccion: { estado: "ACTIVO" },
+      estado: { not: "CANCELADO" },
+    };
 
-    return prisma.listadoMaterial.count({
-      where: {
-        ...scopeWhere,
-        departamento: { estado: "ACTIVO" },
-        lineaProduccion: { estado: "ACTIVO" },
-        estado: { not: "CANCELADO" },
-        frentes: {
-          some: {
-            estado: "ENTREGADO",
-            ...(frentesPermitidos ? { tipoFrente: { in: frentesPermitidos } } : {}),
-          },
-        },
-      },
-    });
+    const [porAfectar, porDescontar] = await Promise.all([
+      canSeparar
+        ? prisma.listadoMaterial.count({
+            where: {
+              ...baseWhere,
+              frentes: {
+                some: {
+                  estado: "PENDIENTE",
+                  ...(frentesPermitidos ? { tipoFrente: { in: frentesPermitidos } } : {}),
+                },
+              },
+            },
+          })
+        : Promise.resolve(0),
+      canDescontar
+        ? prisma.listadoMaterial.count({
+            where: {
+              ...baseWhere,
+              frentes: {
+                some: {
+                  estado: "ENTREGADO",
+                  ...(frentesPermitidos ? { tipoFrente: { in: frentesPermitidos } } : {}),
+                },
+              },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+
+    return {
+      porAfectar,
+      porDescontar,
+      count: porAfectar + porDescontar,
+    };
   }
 
   /**

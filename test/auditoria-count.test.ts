@@ -35,9 +35,9 @@ describe("Auditoria Counts Backend Tests", () => {
     }
   });
 
-  it("Debe retornar 0 para listados si el usuario no tiene permiso listado:descontar", async () => {
-    const count = await listadosQueryService.getAuditoriaCount(testUserId, ["listado:ver"]);
-    expect(count).toBe(0);
+  it("Debe retornar 0 para listados si el usuario no tiene permiso listado:separar ni listado:descontar", async () => {
+    const counts = await listadosQueryService.getAuditoriaCount(testUserId, ["listado:ver"]);
+    expect(counts).toEqual({ porAfectar: 0, porDescontar: 0, count: 0 });
   });
 
   it("Debe retornar 0 para vales si el usuario no tiene permiso vale:descontar", async () => {
@@ -51,8 +51,8 @@ describe("Auditoria Counts Backend Tests", () => {
       data: { tipoMaterialAuditor: null },
     });
 
-    const count = await listadosQueryService.getAuditoriaCount(testUserId, [PERMISOS.LISTADO_DESCONTAR]);
-    expect(count).toBe(0);
+    const counts = await listadosQueryService.getAuditoriaCount(testUserId, [PERMISOS.LISTADO_DESCONTAR]);
+    expect(counts).toEqual({ porAfectar: 0, porDescontar: 0, count: 0 });
 
     await prisma.usuario.update({
       where: { id: testUserId },
@@ -61,9 +61,10 @@ describe("Auditoria Counts Backend Tests", () => {
   });
 
   it("Debe calcular count >= 0 para auditor con INDIRECTOS asignado y permiso", async () => {
-    const count = await listadosQueryService.getAuditoriaCount(testUserId, [PERMISOS.LISTADO_DESCONTAR]);
-    expect(typeof count).toBe("number");
-    expect(count).toBeGreaterThanOrEqual(0);
+    const counts = await listadosQueryService.getAuditoriaCount(testUserId, [PERMISOS.LISTADO_DESCONTAR]);
+    expect(typeof counts.count).toBe("number");
+    expect(counts.count).toBeGreaterThanOrEqual(0);
+    expect(counts.porAfectar).toBe(0);
   });
 
   it("SUPER_ADMIN con permiso debe consultar el total global", async () => {
@@ -71,14 +72,19 @@ describe("Auditoria Counts Backend Tests", () => {
       where: { estado: "ACTIVO", rol: { codigo: "SUPER_ADMIN" } },
     });
     if (superAdmin) {
-      const countListados = await listadosQueryService.getAuditoriaCount(superAdmin.id, [PERMISOS.LISTADO_DESCONTAR]);
+      const countListados = await listadosQueryService.getAuditoriaCount(superAdmin.id, [
+        PERMISOS.LISTADO_SEPARAR,
+        PERMISOS.LISTADO_DESCONTAR,
+      ]);
       const countVales = await valesQueryService.getAuditoriaCount(superAdmin.id, [PERMISOS.VALE_DESCONTAR]);
 
-      expect(typeof countListados).toBe("number");
+      expect(typeof countListados.porAfectar).toBe("number");
+      expect(typeof countListados.porDescontar).toBe("number");
+      expect(countListados.count).toBe(countListados.porAfectar + countListados.porDescontar);
       expect(typeof countVales).toBe("number");
 
       const countSinPermiso = await listadosQueryService.getAuditoriaCount(superAdmin.id, []);
-      expect(countSinPermiso).toBe(0);
+      expect(countSinPermiso).toEqual({ porAfectar: 0, porDescontar: 0, count: 0 });
     }
   });
 
@@ -130,14 +136,15 @@ describe("Auditoria Counts Backend Tests", () => {
 
     try {
       const countListados = await listadosQueryService.getAuditoriaCount(adminUser.id, [
+        PERMISOS.LISTADO_SEPARAR,
         PERMISOS.LISTADO_DESCONTAR,
       ]);
       const countVales = await valesQueryService.getAuditoriaCount(adminUser.id, [
         PERMISOS.VALE_DESCONTAR,
       ]);
 
-      expect(typeof countListados).toBe("number");
-      expect(countListados).toBeGreaterThanOrEqual(0);
+      expect(typeof countListados.count).toBe("number");
+      expect(countListados.count).toBeGreaterThanOrEqual(0);
       expect(typeof countVales).toBe("number");
       expect(countVales).toBeGreaterThanOrEqual(0);
 

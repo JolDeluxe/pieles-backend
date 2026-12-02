@@ -140,8 +140,8 @@ export class ListadosController {
     try {
       const usuarioId = req.user!.usuarioId;
       const permisos = req.user!.permisos ?? [];
-      const count = await listadosQueryService.getAuditoriaCount(usuarioId, permisos);
-      sendSuccess(res, { count });
+      const counts = await listadosQueryService.getAuditoriaCount(usuarioId, permisos);
+      sendSuccess(res, counts);
     } catch (error) {
       next(error);
     }
