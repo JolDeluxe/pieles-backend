@@ -11,6 +11,7 @@ export interface LoginResult {
     id: number;
     usuario: string;
     nombre: string;
+    fotoUrl?: string | null;
     rol: {
       id: number;
       codigo: string;
@@ -43,6 +44,7 @@ export interface RefreshResult {
     id: number;
     usuario: string;
     nombre: string;
+    fotoUrl?: string | null;
     rol?: {
       id: number;
       codigo: string;
@@ -171,6 +173,7 @@ export class SessionService {
         id: usuario.id,
         usuario: usuario.usuario,
         nombre: usuario.nombre,
+        fotoUrl: usuario.fotoUrl,
         rol: {
           id: usuario.rol.id,
           codigo: usuario.rol.codigo,
@@ -284,6 +287,7 @@ export class SessionService {
         id: sesion.usuario.id,
         usuario: sesion.usuario.usuario,
         nombre: sesion.usuario.nombre,
+        fotoUrl: sesion.usuario.fotoUrl,
         rol: sesion.usuario.rol
           ? {
               id: sesion.usuario.rol.id,
