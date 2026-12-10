@@ -480,18 +480,19 @@ export class UsersService {
 
     if (rol.codigo === "ALMACENISTA") {
       if (!tipoSurtidoEfectivo) {
-        throw new BadRequestError("El rol ALMACENISTA requiere especificar un tipo de surtido (DIRECTOS, INDIRECTOS, BOLSAS o TODOS)");
+        throw new BadRequestError("El rol ALMACENISTA requiere especificar un tipo de surtido (DIRECTOS, INDIRECTOS, BOLSAS, TODOS o SIN_LINEAS)");
       }
       if (tipoMaterialAuditorEfectivo) {
         throw new BadRequestError("El rol ALMACENISTA no debe tener segmentación de AUDITOR");
       }
 
+      const sinLineas = tipoSurtidoEfectivo.trim().toUpperCase() === "SIN_LINEAS";
       const configMap = new Map<number, "TITULAR" | "APOYO">();
-      if (data.lineasConfig && data.lineasConfig.length > 0) {
+      if (!sinLineas && data.lineasConfig && data.lineasConfig.length > 0) {
         for (const item of data.lineasConfig) {
           configMap.set(item.lineaProduccionId, item.tipoAsignacion);
         }
-      } else if (data.lineaProduccionIds && data.lineaProduccionIds.length > 0) {
+      } else if (!sinLineas && data.lineaProduccionIds && data.lineaProduccionIds.length > 0) {
         for (const lid of data.lineaProduccionIds) {
           configMap.set(lid, "TITULAR");
         }
@@ -812,13 +813,15 @@ export class UsersService {
 
     if (rolEfectivo.codigo === "ALMACENISTA") {
       if (!nuevoTipoSurtido) {
-        throw new BadRequestError("El rol ALMACENISTA requiere especificar un tipo de surtido (DIRECTOS, INDIRECTOS, BOLSAS o TODOS)");
+        throw new BadRequestError("El rol ALMACENISTA requiere especificar un tipo de surtido (DIRECTOS, INDIRECTOS, BOLSAS, TODOS o SIN_LINEAS)");
       }
       if (nuevoTipoAuditor) {
         // Almacenista no puede tener segmentación de auditor.
         nuevoTipoAuditor = null;
       }
-      if (data.lineasConfig !== undefined || data.lineaProduccionIds !== undefined) {
+      if (nuevoTipoSurtido.trim().toUpperCase() === "SIN_LINEAS") {
+        lineasParaAsignar = [];
+      } else if (data.lineasConfig !== undefined || data.lineaProduccionIds !== undefined) {
         const configMap = new Map<number, "TITULAR" | "APOYO">();
         if (data.lineasConfig !== undefined) {
           for (const item of data.lineasConfig) {

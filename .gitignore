@@ -9,8 +9,10 @@ coverage/
 *.log
 
 /generated/prisma
-uploads/
+uploads/*
 !uploads/.gitkeep
+!uploads/img/
+!uploads/img/**
 
 # Archivos locales de histórico (se actualizan directamente en servidor)
 hist/Consulta1.txt

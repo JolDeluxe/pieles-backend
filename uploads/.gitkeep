@@ -1,0 +1,3 @@
+# Keep uploads directory structure in repository while ignoring uploaded user files
+*
+!.gitkeep

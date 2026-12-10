@@ -111,6 +111,13 @@ export class ScopeService {
       return lineaIdFiltro ? { lineaProduccionId: lineaIdFiltro } : {};
     }
 
+    if (scope.tipoSurtidoAlmacen?.trim().toUpperCase() === "SIN_LINEAS") {
+      return {
+        departamentoId: scope.departamentoId,
+        lineaProduccionId: { in: [] },
+      };
+    }
+
     // Si el usuario tiene líneas asignadas específicas
     if (scope.lineaProduccionIds.length > 0) {
       if (lineaIdFiltro) {
@@ -148,6 +155,10 @@ export class ScopeService {
 
     if (scope.departamentoId !== destino.departamentoId) {
       throw new ForbiddenError("No tiene autorización para operar en un departamento diferente al asignado");
+    }
+
+    if (scope.tipoSurtidoAlmacen?.trim().toUpperCase() === "SIN_LINEAS") {
+      throw new ForbiddenError("No tiene líneas de producción asignadas");
     }
 
     if (scope.lineaProduccionIds.length > 0 && !scope.lineaProduccionIds.includes(destino.lineaProduccionId)) {
@@ -223,6 +234,9 @@ export class ScopeService {
     if (operacion === "ALMACEN") {
       const rawAlmacen = scope.tipoSurtidoAlmacen?.trim();
       if (rawAlmacen) {
+        if (rawAlmacen.toUpperCase() === "SIN_LINEAS") {
+          throw new ForbiddenError("No tiene líneas de producción asignadas para operar");
+        }
         const permitidos = rawAlmacen
           .split(",")
           .map((s) => s.trim().toUpperCase())
