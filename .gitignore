@@ -12,3 +12,14 @@ coverage/
 uploads/
 !uploads/.gitkeep
 
+# Archivos locales de histórico (se actualizan directamente en servidor)
+hist/Consulta1.txt
+hist/Consulta2.txt
+hist/Consulta3.txt
+hist/Consulta4.txt
+hist/Consulta5.txt
+hist/Consulta6.txt
+hist/Consulta7.txt
+hist/Consulta8.txt
+
+
