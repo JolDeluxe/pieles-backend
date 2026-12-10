@@ -117,6 +117,23 @@ export const listListadosQuerySchema = z
     pagina: z.coerce.number().int().positive("pagina debe ser un número positivo").optional(),
     porPagina: z.coerce.number().int().min(1, "porPagina mínimo es 1").max(1000, "porPagina máximo es 1000").optional(),
     modoGlobal: z.coerce.boolean().optional(),
+    fechaReferencia: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "fechaReferencia debe tener formato YYYY-MM-DD")
+      .refine((value) => {
+        const parsed = new Date(`${value}T00:00:00.000Z`);
+        return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+      }, "fechaReferencia debe ser una fecha válida")
+      .optional(),
+    vistaContador: z.enum([
+      "ADMIN_TODO",
+      "ADMIN_POR_AFECTAR",
+      "ADMIN_POR_DESCONTAR",
+      "ALMACEN",
+      "PENDIENTES",
+      "MONITOR",
+      "PROYECCION",
+    ]).optional(),
   })
   .refine(
     (data) => {

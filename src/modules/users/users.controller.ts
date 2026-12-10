@@ -4,6 +4,11 @@ import { sendSuccess, sendCreated } from "../../utils/response";
 import type { FilterUsersQuery } from "./users.schema";
 
 export class UsersController {
+  async getBirthdays(_req: Request, res: Response): Promise<Response> {
+    const usuarios = await usersService.getBirthdays();
+    return sendSuccess(res, usuarios, "Cumpleaños del departamento PIELES obtenidos exitosamente");
+  }
+
   async getUsers(req: Request, res: Response): Promise<Response> {
     const filtros = req.query as unknown as FilterUsersQuery;
     const resultado = await usersService.getUsers(filtros, req.user?.usuarioId);

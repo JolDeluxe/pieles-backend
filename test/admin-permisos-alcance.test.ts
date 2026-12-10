@@ -260,6 +260,7 @@ describe("Permisos Base, Alcance Departamental de ADMIN y Restricci√≥n de Almac√
         departamentoId: deptoMPId,
         lineaProduccionId: lineaBolsasId,
         fechaRequerida: new Date(Date.now() + 86400000),
+        fechaRequeridaOriginal: new Date(Date.now() + 86400000),
         estado: "PENDIENTE",
         creadoPorUsuarioId: adminMPId,
         frentes: {

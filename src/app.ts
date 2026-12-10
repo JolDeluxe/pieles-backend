@@ -99,6 +99,15 @@ export const createApp = (): Express => {
   app.use(
     pinoHttp({
       logger,
+      serializers: {
+        req: (req) => ({
+          id: req.id,
+          method: req.method,
+          url: req.url,
+          remoteAddress: req.remoteAddress,
+          remotePort: req.remotePort,
+        }),
+      },
       autoLogging: {
         ignore: (req) => req.url === "/health",
       },

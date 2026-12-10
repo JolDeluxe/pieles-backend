@@ -1,10 +1,12 @@
 import { prisma } from "../../../config/database";
 import { Prisma } from "@prisma/client";
 import { scopeService } from "../../auth/services/scope.service";
+import { permissionService } from "../../auth/services/permission.service";
 import { listadosEventPublisher } from "../events";
 import { listadosQueryService } from "./listados-query.service";
 import { listadosLifecycleService } from "./listados-lifecycle.service";
-import { NotFoundError, BadRequestError, ConflictError } from "../../../utils/errors";
+import { NotFoundError, BadRequestError, ConflictError, ForbiddenError } from "../../../utils/errors";
+import { PERMISOS } from "../../../config/permissions";
 import type { CreateListadoInput, UpdateListadoInput, ListListadosQuery } from "../listados.schema";
 
 export class ListadosService {
@@ -86,6 +88,7 @@ export class ListadosService {
         data: {
           numeroListado: data.numeroListado,
           fechaRequerida: new Date(data.fechaRequerida),
+          fechaRequeridaOriginal: new Date(data.fechaRequerida),
           departamentoId: linea.departamentoId,
           lineaProduccionId: data.lineaProduccionId,
           estado: "PENDIENTE",
@@ -142,6 +145,10 @@ export class ListadosService {
    */
   async updateListado(id: number, data: UpdateListadoInput, usuarioId: number) {
     const scope = await scopeService.resolveUserScope(usuarioId);
+    const permisosEfectivos = await permissionService.calcularPermisosEfectivos(usuarioId);
+    if (!permisosEfectivos.includes(PERMISOS.LISTADO_EDITAR)) {
+      throw new ForbiddenError("No tiene permiso efectivo para editar listados");
+    }
     const scopeWhere = scopeService.buildScopeWhere(scope);
 
     const actualizado = await prisma.$transaction(async (tx) => {
@@ -214,6 +221,8 @@ export class ListadosService {
 
       const cambios: string[] = [];
       const updateData: Prisma.ListadoMaterialUpdateInput = {};
+      let fechaRequeridaAnterior: Date | null = null;
+      let fechaRequeridaNueva: Date | null = null;
 
       if (data.numeroListado && data.numeroListado !== listado.numeroListado) {
         cambios.push(`numeroListado: '${listado.numeroListado}' -> '${data.numeroListado}'`);
@@ -223,8 +232,22 @@ export class ListadosService {
       if (data.fechaRequerida) {
         const fechaReqStr = listado.fechaRequerida.toISOString().slice(0, 10);
         if (fechaReqStr !== data.fechaRequerida) {
+          if (!["AUDITOR", "ADMIN", "SUPER_ADMIN"].includes(scope.rolCodigo)) {
+            throw new ForbiddenError("Su rol no está autorizado para modificar la fecha requerida");
+          }
+          fechaRequeridaAnterior = listado.fechaRequerida;
+          fechaRequeridaNueva = new Date(`${data.fechaRequerida}T00:00:00.000Z`);
           cambios.push(`fechaRequerida: '${fechaReqStr}' -> '${data.fechaRequerida}'`);
-          updateData.fechaRequerida = new Date(data.fechaRequerida);
+        }
+      }
+
+      if (fechaRequeridaAnterior && fechaRequeridaNueva && scope.rolCodigo === "AUDITOR") {
+        const cambioPrevio = await tx.historialFechaRequerida.findFirst({
+          where: { listadoMaterialId: id, usuarioId },
+          select: { id: true },
+        });
+        if (cambioPrevio) {
+          throw new ConflictError("Ya utilizó su único cambio de fecha requerida para este listado");
         }
       }
 
@@ -243,8 +266,28 @@ export class ListadosService {
         };
       }
 
-      if (Object.keys(updateData).length > 0) {
-        if (data.lineaProduccionId && data.lineaProduccionId !== listado.lineaProduccionId) {
+      const tieneCambios = Object.keys(updateData).length > 0 || Boolean(fechaRequeridaAnterior && fechaRequeridaNueva);
+      if (tieneCambios) {
+        if (fechaRequeridaAnterior && fechaRequeridaNueva) {
+          const resultadoFecha = await tx.listadoMaterial.updateMany({
+            where: { id, fechaRequerida: fechaRequeridaAnterior },
+            data: { fechaRequerida: fechaRequeridaNueva },
+          });
+          if (resultadoFecha.count !== 1) {
+            throw new ConflictError("El listado cambió mientras se guardaba; recargue e intente de nuevo");
+          }
+
+          await tx.historialFechaRequerida.create({
+            data: {
+              listadoMaterialId: id,
+              fechaRequeridaAnterior,
+              fechaRequeridaNueva,
+              usuarioId,
+            },
+          });
+        }
+
+        if (Object.keys(updateData).length > 0 && data.lineaProduccionId && data.lineaProduccionId !== listado.lineaProduccionId) {
           const nuevaLinea = await tx.lineaProduccion.findUniqueOrThrow({ where: { id: nuevaLineaId } });
           const frentesData: Prisma.ListadoSurtidoFrenteCreateWithoutListadoInput[] = [];
           if (nuevaLinea.permiteDirectos) {
@@ -265,7 +308,7 @@ export class ListadosService {
             where: { id },
             data: { ...updateData, frentes: { create: frentesData } },
           });
-        } else {
+        } else if (Object.keys(updateData).length > 0) {
           await tx.listadoMaterial.update({
             where: { id },
             data: updateData,

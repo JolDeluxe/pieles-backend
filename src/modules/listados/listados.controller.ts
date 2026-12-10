@@ -108,6 +108,16 @@ export class ListadosController {
     }
   }
 
+  async getContadores(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const filtros = req.query as unknown as ListListadosQuery;
+      const contadores = await listadosQueryService.getContadores(req.user!.usuarioId, filtros);
+      sendSuccess(res, contadores, "Contadores de listados obtenidos exitosamente");
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getListadoById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = Number(req.params.id);

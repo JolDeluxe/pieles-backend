@@ -85,7 +85,7 @@ describe("Validación Estricta Deny-by-Default en Listados (Backend)", () => {
     const address = server.address();
     port = typeof address === "object" && address ? address.port : 3000;
 
-    const depto = await prisma.departamento.findUniqueOrThrow({ where: { codigo: "MATERIA_PRIMA" } });
+    const depto = await prisma.departamento.findUniqueOrThrow({ where: { codigo: "PIELES" } });
     deptoId = depto.id;
 
     const linea = await prisma.lineaProduccion.findFirstOrThrow({
@@ -295,6 +295,7 @@ describe("Validación Estricta Deny-by-Default en Listados (Backend)", () => {
         departamentoId: deptoId,
         lineaProduccionId: lineaId,
         fechaRequerida: new Date(Date.now() + 86400000),
+        fechaRequeridaOriginal: new Date(Date.now() + 86400000),
         estado: "PENDIENTE",
         creadoPorUsuarioId: uSA.id,
         frentes: {
@@ -314,6 +315,7 @@ describe("Validación Estricta Deny-by-Default en Listados (Backend)", () => {
         departamentoId: deptoId,
         lineaProduccionId: lineaId,
         fechaRequerida: new Date(Date.now() + 86400000),
+        fechaRequeridaOriginal: new Date(Date.now() + 86400000),
         estado: "PENDIENTE",
         creadoPorUsuarioId: uSA.id,
         frentes: {
@@ -329,6 +331,7 @@ describe("Validación Estricta Deny-by-Default en Listados (Backend)", () => {
 
   afterAll(async () => {
     if (server) {
+      server.closeAllConnections?.();
       server.close();
     }
     // Cleanup listados de prueba y usuarios

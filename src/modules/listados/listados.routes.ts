@@ -35,6 +35,13 @@ router.get(
 );
 
 router.get(
+  "/contadores",
+  requirePermission(PERMISOS.LISTADO_VER),
+  validate({ query: listListadosQuerySchema }),
+  (req, res, next) => listadosController.getContadores(req, res, next),
+);
+
+router.get(
   "/anios",
   requirePermission(PERMISOS.LISTADO_VER),
   (req, res, next) => listadosController.getAnios(req, res, next),

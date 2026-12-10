@@ -19,6 +19,11 @@ router.use(authenticate);
 
 // Catálogos (roles, departamentos con líneas, permisos) para formularios
 router.get(
+  "/birthdays",
+  usersController.getBirthdays.bind(usersController),
+);
+
+router.get(
   "/catalogs",
   requirePermission(PERMISOS.USUARIO_VER),
   usersController.getCatalogs.bind(usersController),

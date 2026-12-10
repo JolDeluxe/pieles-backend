@@ -167,14 +167,26 @@ async function seedHistorico() {
     });
 
     if (existing) {
-      await prisma.listadoMaterial.update({
-        where: { id: existing.id },
-        data: {
-          fechaRequerida,
-          lineaProduccionId: lineaId,
-          departamentoId,
-          estado: estadoListado,
-        },
+      await prisma.$transaction(async (tx) => {
+        await tx.listadoMaterial.update({
+          where: { id: existing.id },
+          data: {
+            fechaRequerida,
+            lineaProduccionId: lineaId,
+            departamentoId,
+            estado: estadoListado,
+          },
+        });
+        if (existing.fechaRequerida.getTime() !== fechaRequerida.getTime()) {
+          await tx.historialFechaRequerida.create({
+            data: {
+              listadoMaterialId: existing.id,
+              fechaRequeridaAnterior: existing.fechaRequerida,
+              fechaRequeridaNueva: fechaRequerida,
+              usuarioId: adminUser.id,
+            },
+          });
+        }
       });
 
       const primerFrente = existing.frentes[0];
@@ -198,6 +210,7 @@ async function seedHistorico() {
         data: {
           numeroListado,
           fechaRequerida,
+          fechaRequeridaOriginal: fechaRequerida,
           departamentoId,
           lineaProduccionId: lineaId,
           estado: estadoListado,

@@ -7,7 +7,7 @@ import { syncHistorico } from "../scripts/sync-historico";
  * Seed Oficial para Producción y Desarrollo.
  *
  * Configuración:
- * 1. Limpieza de datos (purgado seguro) si se requiere reiniciar la BD o ejecutar múltiples veces.
+ * 1. Conserva datos operativos existentes al sincronizar catálogos y usuarios base.
  * 2. Departamento base: PIELES (único departamento operativo).
  * 3. Líneas de Producción oficiales (definidas en catálogo base).
  * 4. Matriz completa de permisos y roles del sistema.
@@ -19,23 +19,8 @@ async function main() {
   console.log("Iniciando Seed Oficial de Base de Datos");
   console.log("==================================================");
 
-  // 0. Limpieza previa para permitir re-ejecución limpia (Idempotencia / Reset)
-  console.log("0. Limpiando datos operativos previos...");
-  // Purgar en orden inverso a dependencias de clave foránea
-  await prisma.historialEstadoVale.deleteMany();
-  await prisma.valeMaterial.deleteMany();
-  await prisma.usuarioAutorizacionValeDepartamento.deleteMany();
-  await prisma.usuarioAutorizacionValeArea.deleteMany();
-  await prisma.historialEstadoFrente.deleteMany();
-  await prisma.historialEstadoListado.deleteMany();
-  await prisma.listadoSurtidoFrente.deleteMany();
-  await prisma.listadoMaterial.deleteMany();
-  await prisma.registroAuditoria.deleteMany();
-  await prisma.sesion.deleteMany();
-  await prisma.usuarioLineaProduccion.deleteMany();
-  await prisma.excepcionPermisoUsuario.deleteMany();
-  await prisma.usuario.deleteMany();
-  console.log("   -> Tablas operativas y usuarios limpiados correctamente.");
+  // No borrar datos operativos ni usuarios: este seed puede ejecutarse sobre una BD existente.
+  console.log("0. Conservando los datos operativos y usuarios existentes...");
 
   // 1. Departamento inicial (PIELES es el único departamento del sistema)
   console.log("1. Sincronizando departamento base...");
@@ -263,6 +248,7 @@ async function main() {
       rolId: rolSuperAdmin.id,
       departamentoId: deptoPieles.id,
       estado: "ACTIVO",
+      // No actualizar fechaDeNacimiento: conservar cualquier dato cargado manualmente.
     },
     create: {
       usuario: adminUsuario,
@@ -287,6 +273,7 @@ async function main() {
         rolId: rolVisualizador.id,
         departamentoId: deptoPieles.id,
         estado: "ACTIVO",
+        // No actualizar fechaDeNacimiento: conservar cualquier dato cargado manualmente.
       },
       create: {
         usuario: "visualizador",

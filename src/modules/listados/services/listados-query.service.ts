@@ -4,20 +4,18 @@ import { scopeService } from "../../auth/services/scope.service";
 import { NotFoundError, ForbiddenError } from "../../../utils/errors";
 import { PERMISOS } from "../../../config/permissions";
 import type { ListListadosQuery } from "../listados.schema";
+import {
+  construirContadoresListados,
+  type GrupoListadoContador,
+  type LineaListadoContador,
+} from "../utils/listados-counters";
 
 export class ListadosQueryService {
-  /**
-   * Consulta paginada y filtrada incorporando directamente el alcance bidimensional (departamento + línea).
-   * Respeta activos en departamento y línea tanto en conteo como en registros devueltos.
-   */
-  async getListados(usuarioId: number, filtros: Partial<ListListadosQuery> = {}) {
+  private async buildListadosWhere(usuarioId: number, filtros: Partial<ListListadosQuery> = {}) {
     const scope = await scopeService.resolveUserScope(usuarioId);
 
-    // Validación de alcance departamental si se provee departamentoId explícito
-    if (filtros.departamentoId !== undefined) {
-      if (!scope.esGlobal && filtros.departamentoId !== scope.departamentoId) {
-        throw new ForbiddenError("No tiene autorización para consultar listados de otro departamento");
-      }
+    if (filtros.departamentoId !== undefined && !scope.esGlobal && filtros.departamentoId !== scope.departamentoId) {
+      throw new ForbiddenError("No tiene autorización para consultar listados de otro departamento");
     }
 
     const scopeWhere = filtros.modoGlobal
@@ -32,27 +30,25 @@ export class ListadosQueryService {
       ...(filtros.estado ? {
         estado: (() => {
           if (Array.isArray(filtros.estado)) {
-            return { in: filtros.estado as Prisma.EnumEstadoListadoFilter['in'] };
+            return { in: filtros.estado as Prisma.EnumEstadoListadoFilter["in"] };
           }
-          if (typeof filtros.estado === 'string' && filtros.estado.includes(',')) {
-            const list = filtros.estado.split(',').map((s) => s.trim()) as Prisma.EnumEstadoListadoFilter['in'];
+          if (typeof filtros.estado === "string" && filtros.estado.includes(",")) {
+            const list = filtros.estado.split(",").map((s) => s.trim()) as Prisma.EnumEstadoListadoFilter["in"];
             return { in: list };
           }
-          return filtros.estado as Prisma.EnumEstadoListadoFilter['equals'];
+          return filtros.estado as Prisma.EnumEstadoListadoFilter["equals"];
         })(),
       } : (filtros.excludeEstado ? {
-        estado: { not: filtros.excludeEstado as any },
+        estado: { not: filtros.excludeEstado as Prisma.EnumEstadoListadoFilter["equals"] },
       } : {})),
-      ...(filtros.numeroListado && {
-        numeroListado: { contains: filtros.numeroListado },
-      }),
+      ...(filtros.numeroListado && { numeroListado: { contains: filtros.numeroListado } }),
       ...((filtros.fechaDesde || filtros.fechaHasta) && {
         fechaRequerida: {
           ...(filtros.fechaDesde && {
-            gte: new Date(filtros.fechaDesde.includes('T') ? filtros.fechaDesde : `${filtros.fechaDesde}T00:00:00.000Z`),
+            gte: new Date(filtros.fechaDesde.includes("T") ? filtros.fechaDesde : `${filtros.fechaDesde}T00:00:00.000Z`),
           }),
           ...(filtros.fechaHasta && {
-            lte: new Date(filtros.fechaHasta.includes('T') ? filtros.fechaHasta : `${filtros.fechaHasta}T23:59:59.999Z`),
+            lte: new Date(filtros.fechaHasta.includes("T") ? filtros.fechaHasta : `${filtros.fechaHasta}T23:59:59.999Z`),
           }),
         },
       }),
@@ -66,33 +62,32 @@ export class ListadosQueryService {
           .filter((s) => s === "DIRECTOS" || s === "INDIRECTOS" || s === "BOLSAS") as ("DIRECTOS" | "INDIRECTOS" | "BOLSAS")[];
         if (!scope.tipoSurtidoAlmacen.includes("TODOS") && permitidos.length > 0) {
           const isConsultandoPendientes = filtros.estado && (
-            (typeof filtros.estado === 'string' && (filtros.estado.includes('PENDIENTE') || filtros.estado.includes('EN_PROCESO'))) ||
-            (Array.isArray(filtros.estado) && filtros.estado.some((e) => e === 'PENDIENTE' || e === 'EN_PROCESO'))
+            (typeof filtros.estado === "string" && (filtros.estado.includes("PENDIENTE") || filtros.estado.includes("EN_PROCESO"))) ||
+            (Array.isArray(filtros.estado) && filtros.estado.some((e) => e === "PENDIENTE" || e === "EN_PROCESO"))
           );
 
-          if (isConsultandoPendientes) {
-            where.frentes = {
-              some: {
-                tipoFrente: { in: permitidos },
-                estado: { in: ["PENDIENTE", "SEPARADO"] },
-              },
-            };
-          } else {
-            where.frentes = {
-              some: { tipoFrente: { in: permitidos } }
-            };
-          }
+          where.frentes = isConsultandoPendientes
+            ? { some: { tipoFrente: { in: permitidos }, estado: { in: ["PENDIENTE", "SEPARADO"] } } }
+            : { some: { tipoFrente: { in: permitidos } } };
         }
       } else if (scope.tipoMaterialAuditor && !scope.tipoMaterialAuditor.toUpperCase().includes("TODOS")) {
         const frentesAud = scope.tipoMaterialAuditor
           .split(",")
           .map((s) => s.trim().toUpperCase())
           .filter((s) => s === "DIRECTOS" || s === "INDIRECTOS" || s === "BOLSAS") as ("DIRECTOS" | "INDIRECTOS" | "BOLSAS")[];
-        where.frentes = {
-          some: { tipoFrente: { in: frentesAud } },
-        };
+        where.frentes = { some: { tipoFrente: { in: frentesAud } } };
       }
     }
+
+    return { scope, where };
+  }
+
+  /**
+   * Consulta paginada y filtrada incorporando directamente el alcance bidimensional (departamento + línea).
+   * Respeta activos en departamento y línea tanto en conteo como en registros devueltos.
+   */
+  async getListados(usuarioId: number, filtros: Partial<ListListadosQuery> = {}) {
+    const { where, scope } = await this.buildListadosWhere(usuarioId, filtros);
 
     const page = filtros.page ?? filtros.pagina ?? 1;
     const limit = filtros.limit ?? filtros.porPagina ?? 60;
@@ -113,12 +108,34 @@ export class ListadosQueryService {
               estado: true,
             },
           },
+          ...(scope.rolCodigo === "AUDITOR"
+            ? {
+                historialFechasRequeridas: {
+                  where: { usuarioId },
+                  select: { id: true },
+                  take: 1,
+                },
+              }
+            : {}),
         },
         orderBy: [{ fechaRequerida: "asc" }, { id: "asc" }],
         skip,
         take: limit,
       }),
     ]);
+
+    const items = listados.map((item) => {
+      const { historialFechasRequeridas, ...rest } = item as typeof item & {
+        historialFechasRequeridas?: Array<{ id: number }>;
+      };
+      return {
+        ...rest,
+        fechaRequeridaBloqueada:
+          scope.rolCodigo === "AUDITOR" &&
+          Array.isArray(historialFechasRequeridas) &&
+          historialFechasRequeridas.length > 0,
+      };
+    });
 
     const totalPages = Math.ceil(total / limit) || 1;
     const hasNextPage = page < totalPages;
@@ -134,8 +151,8 @@ export class ListadosQueryService {
     };
 
     return {
-      items: listados,
-      data: listados, // compatibilidad con clientes existentes
+      items,
+      data: items, // compatibilidad con clientes existentes
       pagination,
       meta: {
         pagina: page,
@@ -144,6 +161,87 @@ export class ListadosQueryService {
         ...pagination,
       },
     };
+  }
+
+  /**
+   * Cuenta el conjunto completo que cumple los mismos filtros y alcance que getListados.
+   * Agrupa en base de datos por línea, fecha y estado para evitar descargar registros
+   * individuales o ejecutar una consulta por cada listado.
+   */
+  async getContadores(usuarioId: number, filtros: Partial<ListListadosQuery> = {}) {
+    const { where } = await this.buildListadosWhere(usuarioId, filtros);
+    const whereVista: Prisma.ListadoMaterialWhereInput | undefined = (() => {
+      switch (filtros.vistaContador) {
+        case "ADMIN_POR_AFECTAR":
+          return {
+            estado: "PENDIENTE",
+            frentes: { none: { estado: { in: ["SEPARADO", "ENTREGADO", "DESCONTADO"] } } },
+          };
+        case "ADMIN_POR_DESCONTAR":
+          return {
+            estado: { notIn: ["CANCELADO", "DESCONTADO"] },
+            frentes: { some: { estado: "ENTREGADO" } },
+          };
+        case "ALMACEN":
+          return {
+            OR: [
+              { frentes: { some: { estado: { in: ["PENDIENTE", "SEPARADO"] } } } },
+              { frentes: { none: {} }, estado: { in: ["PENDIENTE", "EN_PROCESO", "SEPARADO"] } },
+            ],
+          };
+        case "PENDIENTES":
+          return {
+            OR: [
+              { frentes: { some: { estado: { not: "DESCONTADO" } } } },
+              { frentes: { none: {} } },
+            ],
+          };
+        case "MONITOR":
+          return {
+            OR: [
+              { frentes: { some: { estado: { in: ["PENDIENTE", "SEPARADO"] } } } },
+              { frentes: { none: {} }, estado: { in: ["PENDIENTE", "EN_PROCESO"] } },
+            ],
+          };
+        case "PROYECCION":
+          return {
+            estado: { notIn: ["CANCELADO", "DESCONTADO"] },
+            OR: [
+              { frentes: { some: { estado: { not: "DESCONTADO" } } } },
+              { frentes: { none: {} } },
+            ],
+          };
+        case "ADMIN_TODO":
+          return { estado: { notIn: ["CANCELADO", "DESCONTADO"] } };
+        default:
+          return undefined;
+      }
+    })();
+    const whereContadores: Prisma.ListadoMaterialWhereInput = whereVista
+      ? { AND: [where, whereVista] }
+      : where;
+    const fechaReferencia = filtros.fechaReferencia ?? new Date().toISOString().slice(0, 10);
+
+    return prisma.$transaction(async (tx) => {
+      const grupos = await tx.listadoMaterial.groupBy({
+        by: ["lineaProduccionId", "fechaRequerida", "estado"],
+        where: whereContadores,
+        _count: { _all: true },
+      });
+      const lineaIds = [...new Set(grupos.map((grupo) => grupo.lineaProduccionId))];
+      const lineas = lineaIds.length > 0
+        ? await tx.lineaProduccion.findMany({
+          where: { id: { in: lineaIds } },
+          select: { id: true, codigo: true, nombre: true, area: true, orden: true, diasTolerancia: true },
+        })
+        : [];
+
+      return construirContadoresListados(
+        grupos as GrupoListadoContador[],
+        lineas as LineaListadoContador[],
+        fechaReferencia,
+      );
+    });
   }
 
   /**
@@ -166,6 +264,10 @@ export class ListadosQueryService {
         lineaProduccion: { select: { id: true, codigo: true, nombre: true, area: true, orden: true, diasTolerancia: true, estado: true } },
         departamento: { select: { id: true, codigo: true, nombre: true, estado: true } },
         creadoPorUsuario: { select: { id: true, usuario: true, nombre: true } },
+        historialFechasRequeridas: {
+          include: { usuario: { select: { id: true, usuario: true, nombre: true } } },
+          orderBy: { fechaCambio: "asc" },
+        },
         frentes: {
           include: {
             separadoPor: { select: { id: true, usuario: true, nombre: true } },
@@ -187,7 +289,21 @@ export class ListadosQueryService {
       throw new NotFoundError(`Listado con ID ${id} no encontrado o fuera de su alcance autorizado`);
     }
 
-    return listado;
+    if (scope.rolCodigo === "ADMIN" || scope.rolCodigo === "SUPER_ADMIN") {
+      return {
+        ...listado,
+        fechaRequeridaBloqueada: false,
+      };
+    }
+
+    const fechaRequeridaBloqueada =
+      scope.rolCodigo === "AUDITOR" &&
+      listado.historialFechasRequeridas.some((h) => h.usuarioId === usuarioId);
+    const { fechaRequeridaOriginal: _fechaOriginal, historialFechasRequeridas: _historial, ...listadoSinActividad } = listado;
+    return {
+      ...listadoSinActividad,
+      fechaRequeridaBloqueada,
+    };
   }
 
   /**

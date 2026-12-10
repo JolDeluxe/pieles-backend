@@ -144,6 +144,10 @@ async function run(): Promise<void> {
 
   // 3. Limpieza si se solicitó --clean
   if (isClean) {
+    const historialFechasExistente = await prisma.historialFechaRequerida.count();
+    if (historialFechasExistente > 0) {
+      throw new Error('No se puede ejecutar --clean porque existen cambios de fecha requerida que deben conservarse.');
+    }
     console.log('🧹 Purgando listados, frentes e historiales existentes...');
     await prisma.historialEstadoFrente.deleteMany();
     await prisma.historialEstadoListado.deleteMany();
@@ -385,7 +389,13 @@ async function run(): Promise<void> {
       const numeroListadoAGuardar = isColliding ? item.id : item.numeroListado;
 
       // Inserción / Actualización idempotente
-      await prisma.listadoMaterial.upsert({
+      await prisma.$transaction(async (tx) => {
+        const listadoExistente = await tx.listadoMaterial.findUnique({
+          where: { numeroListado: numeroListadoAGuardar },
+          select: { id: true, fechaRequerida: true },
+        });
+
+        await tx.listadoMaterial.upsert({
         where: { numeroListado: numeroListadoAGuardar },
         update: {
           estado: globalEstado,
@@ -409,6 +419,7 @@ async function run(): Promise<void> {
         create: {
           numeroListado: numeroListadoAGuardar,
           fechaRequerida,
+          fechaRequeridaOriginal: fechaRequerida,
           departamentoId: lineaInfo.departamentoId,
           lineaProduccionId: lineaInfo.id,
           estado: globalEstado,
@@ -426,6 +437,18 @@ async function run(): Promise<void> {
             })),
           },
         },
+        });
+
+        if (listadoExistente && listadoExistente.fechaRequerida.getTime() !== fechaRequerida.getTime()) {
+          await tx.historialFechaRequerida.create({
+            data: {
+              listadoMaterialId: listadoExistente.id,
+              fechaRequeridaAnterior: listadoExistente.fechaRequerida,
+              fechaRequeridaNueva: fechaRequerida,
+              usuarioId: defaultUserId,
+            },
+          });
+        }
       });
 
       insertados++;

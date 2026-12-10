@@ -8,6 +8,27 @@ import { PERMISOS, type PermisoCodigo } from "../../config/permissions";
 import type { CreateUserInput, UpdateUserInput, FilterUsersInput, ResetPasswordInput } from "./users.schema";
 
 export class UsersService {
+  async getBirthdays() {
+    const usuarios = await prisma.usuario.findMany({
+      where: {
+        estado: "ACTIVO",
+        fechaDeNacimiento: { not: null },
+        departamento: { codigo: "PIELES", estado: "ACTIVO" },
+      },
+      select: {
+        id: true,
+        nombre: true,
+        fotoUrl: true,
+        fechaDeNacimiento: true,
+      },
+    });
+
+    return usuarios.map((usuario) => ({
+      ...usuario,
+      fechaDeNacimiento: usuario.fechaDeNacimiento?.toISOString().slice(0, 10) ?? null,
+    }));
+  }
+
   async getUsers(filters: FilterUsersInput = {}, actorId?: number) {
     const pagina = filters.pagina ?? 1;
     const limite = filters.limite ?? 50;
@@ -192,6 +213,7 @@ export class UsersService {
         tipoMaterialAuditor: u.tipoMaterialAuditor,
         fotoUrl: u.fotoUrl,
         estado: u.estado,
+        fechaDeNacimiento: u.fechaDeNacimiento?.toISOString().slice(0, 10) ?? null,
         lineasAsignadas: lineasOrdenadas,
         areasVale: u.autorizacionesValeArea.map((a) => a.area),
         departamentosValeAsignados: u.autorizacionesValeDepartamento
@@ -302,6 +324,7 @@ export class UsersService {
       tipoMaterialAuditor: usuario.tipoMaterialAuditor,
       fotoUrl: usuario.fotoUrl,
       estado: usuario.estado,
+      fechaDeNacimiento: usuario.fechaDeNacimiento?.toISOString().slice(0, 10) ?? null,
       lineasAsignadas: usuario.lineasAsignadas.map((l) => ({
         ...l.lineaProduccion,
         tipoAsignacion: l.tipoAsignacion,
@@ -621,6 +644,9 @@ export class UsersService {
           tipoSurtidoAlmacen: tipoSurtidoEfectivo,
           tipoMaterialAuditor: tipoMaterialAuditorEfectivo,
           fotoUrl: data.fotoUrl !== undefined ? data.fotoUrl : null,
+          fechaDeNacimiento: data.fechaDeNacimiento
+            ? new Date(`${data.fechaDeNacimiento}T00:00:00.000Z`)
+            : null,
           estado: "ACTIVO",
         },
       });
@@ -964,6 +990,9 @@ export class UsersService {
           tipoSurtidoAlmacen: nuevoTipoSurtido,
           tipoMaterialAuditor: nuevoTipoAuditor,
           ...(data.fotoUrl !== undefined && { fotoUrl: data.fotoUrl }),
+          ...(data.fechaDeNacimiento !== undefined && {
+            fechaDeNacimiento: data.fechaDeNacimiento ? new Date(`${data.fechaDeNacimiento}T00:00:00.000Z`) : null,
+          }),
           ...(data.estado && { estado: data.estado }),
           ...(huboCambioPermisos && { versionPermisos: { increment: 1 } }),
         },

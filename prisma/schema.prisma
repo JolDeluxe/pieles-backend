@@ -227,6 +227,7 @@ model Usuario {
   tipoSurtidoAlmacen  String?              @map("tipo_surtido_almacen") @db.VarChar(100)
   tipoMaterialAuditor String?              @map("tipo_material_auditor") @db.VarChar(100)
   fotoUrl             String?              @map("foto_url") @db.VarChar(255)
+  fechaDeNacimiento   DateTime?            @map("fecha_de_nacimiento") @db.Date
   estado              EstadoRegistro       @default(ACTIVO)
   fechaCreacion       DateTime             @default(now()) @map("fecha_creacion")
   fechaActualizacion  DateTime             @updatedAt @map("fecha_actualizacion")
@@ -246,6 +247,7 @@ model Usuario {
   // Trazabilidad de operaciones (Listados)
   listadosCreados    ListadoMaterial[]        @relation("ListadoCreadoPor")
   cambiosEstado      HistorialEstadoListado[] @relation("EstadoCambiadoPor")
+  cambiosFechaRequerida HistorialFechaRequerida[]
 
   // Autorizaciones y trazabilidad de Vales
   autorizacionesValeArea         UsuarioAutorizacionValeArea[]
@@ -310,6 +312,7 @@ model ListadoMaterial {
   id                 Int           @id @default(autoincrement())
   numeroListado      String        @unique @map("numero_listado") @db.VarChar(50)
   fechaRequerida     DateTime      @map("fecha_requerida") @db.Date
+  fechaRequeridaOriginal DateTime  @map("fecha_requerida_original") @db.Date
   departamentoId     Int           @map("departamento_id")
   lineaProduccionId  Int           @map("linea_produccion_id")
   estado             EstadoListado @default(PENDIENTE)
@@ -322,6 +325,7 @@ model ListadoMaterial {
   creadoPorUsuario Usuario         @relation("ListadoCreadoPor", fields: [creadoPorUsuarioId], references: [id], onDelete: Restrict)
 
   historialEstados HistorialEstadoListado[]
+  historialFechasRequeridas HistorialFechaRequerida[]
   frentes          ListadoSurtidoFrente[]
 
   @@index([departamentoId, estado, fechaRequerida, id], name: "idx_listados_depto_estado_fecha")
@@ -331,6 +335,22 @@ model ListadoMaterial {
   @@index([fechaRequerida])
   @@index([creadoPorUsuarioId])
   @@map("listados_material")
+}
+
+model HistorialFechaRequerida {
+  id                    Int      @id @default(autoincrement())
+  listadoMaterialId     Int      @map("listado_material_id")
+  fechaRequeridaAnterior DateTime @map("fecha_requerida_anterior") @db.Date
+  fechaRequeridaNueva   DateTime @map("fecha_requerida_nueva") @db.Date
+  usuarioId             Int      @map("usuario_id")
+  fechaCambio           DateTime @default(now()) @map("fecha_cambio") @db.DateTime(3)
+
+  listadoMaterial ListadoMaterial @relation(fields: [listadoMaterialId], references: [id], onDelete: Restrict)
+  usuario         Usuario         @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([listadoMaterialId, fechaCambio], name: "idx_historial_fecha_requerida_listado")
+  @@index([usuarioId, listadoMaterialId], name: "idx_historial_fecha_requerida_usuario")
+  @@map("historial_fechas_requeridas_listado")
 }
 
 model ListadoSurtidoFrente {

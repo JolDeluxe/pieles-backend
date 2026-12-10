@@ -5,6 +5,15 @@ export const lineaAsignacionSchema = z.object({
   tipoAsignacion: z.enum(["TITULAR", "APOYO"]).default("TITULAR"),
 });
 
+const fechaNacimientoSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "La fecha de nacimiento debe tener formato YYYY-MM-DD")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const fecha = new Date(Date.UTC(year!, month! - 1, day!));
+    return fecha.getUTCFullYear() === year && fecha.getUTCMonth() === month! - 1 && fecha.getUTCDate() === day;
+  }, "La fecha de nacimiento no es válida");
+
 export const createUserSchema = z.object({
   usuario: z
     .string()
@@ -25,6 +34,7 @@ export const createUserSchema = z.object({
   tipoSurtidoAlmacen: z.string().max(100).nullable().optional(),
   tipoMaterialAuditor: z.string().max(100).nullable().optional(),
   fotoUrl: z.string().max(255).nullable().optional(),
+  fechaDeNacimiento: fechaNacimientoSchema.nullable().optional(),
   lineaProduccionIds: z.array(z.coerce.number().int().positive()).optional(),
   lineasConfig: z.array(lineaAsignacionSchema).optional(),
   areasVale: z.array(z.enum(["BOTA", "ACCESORIOS", "OTRO"])).optional(),
@@ -63,6 +73,7 @@ export const updateUserSchema = z.object({
   tipoSurtidoAlmacen: z.string().max(100).nullable().optional(),
   tipoMaterialAuditor: z.string().max(100).nullable().optional(),
   fotoUrl: z.string().max(255).nullable().optional(),
+  fechaDeNacimiento: fechaNacimientoSchema.nullable().optional(),
   estado: z.enum(["ACTIVO", "INACTIVO"]).optional(),
   lineaProduccionIds: z.array(z.coerce.number().int().positive()).optional(),
   lineasAsignadas: z.array(z.coerce.number().int().positive()).optional(),
