@@ -308,6 +308,9 @@ export class ListadosLifecycleService {
 
   async retroceder(id: number, usuarioId: number, tipoFrente: TipoFrenteMaterial, motivo: string) {
     const scope = await scopeService.resolveUserScope(usuarioId);
+    if (scope.rolCodigo !== "ADMIN" && scope.rolCodigo !== "SUPER_ADMIN") {
+      throw new ForbiddenError("Solo un usuario con rol Administrador puede retroceder un listado");
+    }
     const scopeWhere = scopeService.buildScopeWhere(scope);
     const listado = await prisma.listadoMaterial.findFirst({
        where: { id, ...scopeWhere },
