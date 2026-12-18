@@ -249,6 +249,22 @@ export class ScopeService {
         return;
       }
 
+      if (scope.rolCodigo === "AUDITOR") {
+        const rawAuditor = scope.tipoMaterialAuditor?.trim();
+        if (rawAuditor) {
+          const permitidosAud = rawAuditor
+            .split(",")
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean);
+          if (!permitidosAud.includes("TODOS") && !permitidosAud.includes(tipoFrente)) {
+            throw new ForbiddenError(
+              `Su alcance de auditoría no le autoriza registrar regreso del frente ${tipoFrente}. Frentes autorizados: ${permitidosAud.join(", ")}`,
+            );
+          }
+          return;
+        }
+      }
+
       if (esAdminDepartamental) {
         return;
       }
